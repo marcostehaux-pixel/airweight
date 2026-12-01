@@ -2,6 +2,7 @@ import Login from './Login'
 import Landing from './Landing'
 import TrainingLanding from './TrainingLanding'
 import TakeoffPerformance from './TakeoffPerformance'
+import RunwayWind from './RunwayWind'
 import FlightPlanning from './FlightPlanning.jsx';
 import { getCargoFuelIndex } from './utilit/cargoFuelIndex'
 import aircraftCargoDatabase from './data/aircraftCargoDatabase'
@@ -3528,6 +3529,43 @@ translate="no"
     Takeoff Performance
   </div>
 )}
+
+{/* RUNWAY & WIND COMPONENTS — TRAINING */}
+
+{(
+  userRole === 'student' ||
+  userRole === 'super_admin'
+) && (
+  <div
+    onClick={() => setActiveMenu('Runway & Wind Components')}
+    style={{
+      marginBottom: '10px',
+      padding: '12px 15px',
+      borderRadius: '9px',
+      background:
+        activeMenu === 'Runway & Wind Components'
+          ? 'rgba(21,101,255,0.16)'
+          : 'transparent',
+      border:
+        activeMenu === 'Runway & Wind Components'
+          ? '1px solid rgba(21,101,255,0.40)'
+          : '1px solid transparent',
+      color:
+        activeMenu === 'Runway & Wind Components'
+          ? '#ffffff'
+          : '#b9c4d3',
+      fontWeight:
+        activeMenu === 'Runway & Wind Components'
+          ? '700'
+          : '500',
+      cursor: 'pointer',
+      transition: 'all 0.2s ease'
+    }}
+  >
+    Runway &amp; Wind Components
+  </div>
+)}
+
 {/* PASSENGER */}
 
 {userRole !== 'freighter' && (
@@ -14451,7 +14489,15 @@ await refreshCargoFleet()
   activeMenu === 'Takeoff Performance' && (
     <TakeoffPerformance />
 )}
+{/* RUNWAY & WIND COMPONENTS — TRAINING ONLY */}
 
+{(
+  userRole === 'student' ||
+  userRole === 'super_admin'
+) &&
+  activeMenu === 'Runway & Wind Components' && (
+    <RunwayWind />
+)}
 {(
   userRole === 'passenger' ||
   userRole === 'freighter' ||
