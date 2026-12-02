@@ -1,9 +1,15 @@
 import jsPDF from 'jspdf'
 import logo from '../assets/logo.png'
 import { addPassengerEnvelopePage } from '../utilit/passengerEnvelopePdf'
+
  export default function generateLoadsheet({
 
+isA330SeatMap = false,
+a330LoadOk = false,
+passengerEffectiveMaxTow,
+
 selectedAircraft,
+
 
 selectedSeats,
 
@@ -24,6 +30,8 @@ zfi,
 trim,
 toCg,
 toi,
+landingCg,
+li,
 cgStatus,
 taxiFuel,
 extraCrew,
@@ -58,6 +66,23 @@ flightNumber,
 crewConfiguration
 
 }){
+  if (
+  isA330SeatMap &&
+  (
+    a330LoadOk !== true ||
+    cgStatus !== true ||
+    !Number.isFinite(passengerEffectiveMaxTow) ||
+    ![zfw, tow, ldw, rw].every(Number.isFinite) ||
+    zfw > selectedAircraft.maxZFW ||
+    tow > selectedAircraft.maxTOW ||
+    tow > passengerEffectiveMaxTow ||
+    ldw > selectedAircraft.maxLW ||
+    rw > selectedAircraft.maxRW
+  )
+) {
+  alert('LOADSHEET CANNOT BE GENERATED - A330 LOAD VALIDATION FAILED')
+  return
+}
 const totalAdults =
   fwdAdults + midAdults + aftAdults
 
@@ -685,27 +710,13 @@ true
 
 )
 drawRow(
-
-'ARRIVAL FUEL',
-
-`${
-
-(
-
-fuel||0
-
-)-
-
-(
-
-tripFuel||0
-
-)
-
-} kg`,
-
-115
-
+  'ARRIVAL FUEL',
+  `${
+    Number(fuel || 0) -
+    Number(taxiFuel || 0) -
+    Number(tripFuel || 0)
+  } kg`,
+  115
 )
 
 doc.setTextColor(0, 0, 0)
@@ -911,28 +922,26 @@ toCg
 true
 
 )
+if (isA330SeatMap) {
+  drawRow(
+    'LANDING CG',
+    Number.isFinite(landingCg)
+      ? `${landingCg.toFixed(1)}%`
+      : 'N/A',
+    164,
+    true
+  )
+}
+
 drawRow(
-
-'TRIM',
-
-`${
-
-Number(
-
-trim
-
-).toFixed(
-
-1
-
-)
-
-} UP`,
-
-164,
-
-true
-
+  'TRIM',
+  Number.isFinite(trim)
+    ? Math.abs(trim) < 0.05
+      ? '0.0'
+      : `${Math.abs(trim).toFixed(1)} ${trim < 0 ? 'DN' : 'UP'}`
+    : 'NOT AVAILABLE',
+  isA330SeatMap ? 169 : 164,
+  true
 )
 doc.setFontSize(8)
 
@@ -964,15 +973,30 @@ doc.text(
 )
 // FOOTER
 
-doc.setFontSize(10)
+doc.setFontSize(7)
+doc.setTextColor(90, 90, 90)
 
 doc.text(
   'OPERDAT Dispatch System v1.0',
   20,
-  290
+  289
 )
-doc.setFontSize(8)
 
+// TRAINING DISCLAIMER
+
+doc.setFontSize(7)
+doc.setTextColor(160, 40, 40)
+
+doc.text(
+  'FOR TRAINING PURPOSES ONLY - NOT FOR OPERATIONAL USE',
+  doc.internal.pageSize.getWidth() / 2,
+  293,
+  { align: 'center' }
+)
+
+// RESTORE TEXT STYLE
+
+doc.setFontSize(8)
 doc.setTextColor(70)
 
 if (
@@ -1024,10 +1048,13 @@ addPassengerEnvelopePage(doc, {
   flightTo,
   zfw,
   tow,
+  ldw,
   zfCg,
   toCg,
+  landingCg,
   zfi,
-  toi
+  toi,
+  li
 })
 
 doc.save('OPERDAT_LOADSHEET.pdf')

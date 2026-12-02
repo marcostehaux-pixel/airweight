@@ -9,7 +9,9 @@ export default function B787EnvelopeChart({
   zfw,
   tow,
   zfi,
-  toi
+  toi,
+  ldw,
+  li
 }) {
   const width = 920;
   const height = 450;
@@ -71,7 +73,12 @@ export default function B787EnvelopeChart({
     Number.isFinite(Number(tow)) &&
     Number(tow) > 0 &&
     Number.isFinite(Number(toi));
-
+const ldwValid =
+  ldw != null &&
+  li != null &&
+  Number.isFinite(Number(ldw)) &&
+  Number(ldw) > 0 &&
+  Number.isFinite(Number(li));
   const zfwCg = zfwValid
     ? b787IndexToCg(Number(zfi), Number(zfw))
     : null;
@@ -197,7 +204,15 @@ export default function B787EnvelopeChart({
           stroke="#2563eb"
           strokeWidth="2.5"
         />
-
+<polygon
+  points={polygonPoints(
+    B787_GRAPHIC_POLYGONS.LANDING
+  )}
+  fill="none"
+  stroke="#16a34a"
+  strokeWidth="2.5"
+  strokeDasharray="7 4"
+/>
         <polygon
           points={polygonPoints(
             B787_GRAPHIC_POLYGONS.ZFW
@@ -255,7 +270,29 @@ export default function B787EnvelopeChart({
             </text>
           </g>
         )}
+{ldwValid && (
+  <g>
+    <rect
+      x={x(Number(li)) - 5}
+      y={y(Number(ldw)) - 5}
+      width="10"
+      height="10"
+      fill="#16a34a"
+      stroke="#ffffff"
+      strokeWidth="2"
+    />
 
+    <text
+      x={x(Number(li)) + 12}
+      y={y(Number(ldw)) - 10}
+      fontSize="12"
+      fontWeight="bold"
+      fill="#16a34a"
+    >
+      LDW
+    </text>
+  </g>
+)}
         <text
           x={width / 2}
           y={height - 10}

@@ -11,11 +11,17 @@ const isB787 =
   aircraftModel.includes('787') ||
   aircraftVariant.includes('787')
 
-const seatCount = isB787
-  ? 300
-  : isA320
-    ? 168
-    : 180
+  const isA330 =
+  aircraftModel.includes('A330') ||
+  aircraftVariant.includes('A330')
+
+const seatCount = isA330
+  ? 267
+  : isB787
+    ? 300
+    : isA320
+      ? 168
+      : 180
 
   const seats = Array.from(
     { length: seatCount },
@@ -52,7 +58,58 @@ const b787SeatLayout = b787SeatRows.map((row, rowIndex) => {
   }
 })
 
+const A330_SEAT_LETTERS = ['A', 'C', 'D', 'E', 'F', 'G', 'H', 'K'];
+
+const a330SeatRows = isA330
+  ? [
+      // OA: filas 5-8, 24 plazas Business (2-2-2)
+      ...Array.from({ length: 4 }, (_, i) => ({
+        row: i + 5,
+        zone: 'FWD',
+        cabin: 'BUSINESS',
+        seats: ['A', 'C', 'D', 'G', 'H', 'K']
+      })),
+
+      // OB: filas 14-30, 132 plazas Economy
+      // 13 filas de 8 + 4 filas de 7 = 132
+      ...Array.from({ length: 17 }, (_, i) => ({
+        row: i + 14,
+        zone: 'MID',
+        cabin: 'ECONOMY',
+        seats: i < 13
+          ? A330_SEAT_LETTERS
+          : ['A', 'C', 'D', 'E', 'F', 'H', 'K']
+      })),
+
+      // OC: filas 31-45, 111 plazas Economy
+      // 6 filas de 8 + 9 filas de 7 = 111
+      ...Array.from({ length: 15 }, (_, i) => ({
+        row: i + 31,
+        zone: 'AFT',
+        cabin: 'ECONOMY',
+        seats: i < 6
+          ? A330_SEAT_LETTERS
+          : ['A', 'C', 'D', 'E', 'F', 'H', 'K']
+      }))
+    ]
+  : [];
+
+let a330NextSeatId = 0;
+
+const a330SeatLayout = a330SeatRows.map(row => ({
+  ...row,
+  seats: row.seats.map(letter => ({
+    id: a330NextSeatId++,
+    label: `${row.row}${letter}`
+  }))
+}));
+
 function getSeatZone(seat) {
+  if (isA330) {
+  if (seat < 24) return 'FWD';
+  if (seat < 156) return 'MID';
+  return 'AFT';
+}
 if (isB787) {
   // Distribución genérica B787-9: 300 pasajeros
   // FWD: 30 | MID: 144 | AFT: 126
@@ -132,7 +189,19 @@ L1 ◀── ENTRY ──▶ R1
 
 </div>
 
-{isB787 ? (
+{isA330 ? (
+  <div
+    style={{
+      textAlign: 'center',
+      marginBottom: '15px',
+      color: 'rgba(255,255,255,0.65)',
+      fontSize: '13px',
+      letterSpacing: '1px'
+    }}
+  >
+    A330-202 — BUSINESS / ECONOMY — 267 SEATS
+  </div>
+) : isB787 ? (
   <div
     style={{
       textAlign: 'center',
@@ -163,7 +232,80 @@ L1 ◀── ENTRY ──▶ R1
 )}
 
      
-{isB787 ? (
+{isA330 ? (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '8px',
+      marginTop: '20px'
+    }}
+  >
+    {a330SeatLayout.map((row, rowIndex) => (
+      <div
+        key={row.row}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '5px',
+          marginTop:
+            rowIndex === 4 || rowIndex === 21 ? '22px' : '0'
+        }}
+      >
+        <span
+          style={{
+            width: '34px',
+            fontSize: '12px',
+            opacity: 0.6
+          }}
+        >
+          {row.row}
+        </span>
+
+        {row.seats.map((seat, seatIndex) => {
+          const occupied = props.selectedSeats.includes(seat.id);
+          const zone = row.zone;
+          const letter = seat.label.replace(/^\d+/, '');
+
+          const aisleMargin =
+            letter === 'D' || letter === 'H'
+              ? '24px'
+              : '0px';
+
+          return (
+            <div
+              key={seat.id}
+              onClick={() => props.toggleSeat(seat.id)}
+              title={`${seat.label} — ${zone}`}
+              style={{
+                width: '39px',
+                height: '39px',
+                flexShrink: 0,
+                marginLeft: aisleMargin,
+                borderRadius: '7px',
+                backgroundColor: occupied
+                  ? zone === 'FWD'
+                    ? '#0099ff'
+                    : zone === 'MID'
+                      ? '#00aa66'
+                      : '#ff8800'
+                  : '#333',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                fontSize: '11px'
+              }}
+            >
+              {seat.label}
+            </div>
+          );
+        })}
+      </div>
+    ))}
+  </div>
+) : isB787 ? (
   <div
     style={{
       display: 'flex',
@@ -290,7 +432,7 @@ opacity:0.5
 >
   
 
-{!isB787 && (
+{!isB787 && !isA330 && (
   <>
     <div
       style={{
@@ -367,6 +509,7 @@ L2 ◀── AFT ENTRY ──▶ R2
     </div>
 
   )
+  
 }
 
 export default SeatMap

@@ -35,6 +35,7 @@ import b737Perfil from './assets/b737 perfil.png'
 import EnvelopeChart from './components/EnvelopeChart'
 import A320EnvelopeChart from './components/A320EnvelopeChart'
 import B787EnvelopeChart from "./components/B787EnvelopeChart";
+import A330EnvelopeChart from "./components/A330EnvelopeChart";
 import {
   b787IndexToCg,
   validateB787TrainingEnvelope
@@ -46,6 +47,19 @@ import FreighterEnvelope from './components/FreighterEnvelope'
 import { generateCargoLoadOrder } from './utilit/generateCargoLoadOrder'
 import { calculateA320FuelIndex } from "./utilit/a320WeightBalanceEngine";
 import { validateA320CGEnvelope } from "./utilit/a320WeightBalanceEngine";
+import {
+  calculateA330CompleteFlightBalance,
+  calculateA330Trim,
+  A330_CABIN_CAPACITY,
+  A330_CARGO_LIMITS,
+  A330_MAX_FUEL
+} from './utilit/a330WeightbalanceEngine.js'
+import {
+  calculateB787Trim
+} from './utilit/b787TrimCalculator'
+import {
+  calculateA320Trim
+} from './utilit/a320TrimCalculator'
 import {
   getForwardBagIndex,
   getAftBagIndex
@@ -1231,7 +1245,76 @@ async function closePassengerFlight(id) {
 
     return
   }
+// Validate saved Passenger flight before closing
 
+if (
+  flight.operationType !== 'PASSENGER' ||
+  flight.status !== 'OPEN'
+) {
+  alert('Invalid flight type or flight status.')
+  return
+}
+
+if (flight.validationVersion !== 1) {
+  alert(
+    'Please open and save this flight again before closing.'
+  )
+  return
+}
+
+const savedValuesOk = [
+  flight.rw,
+  flight.zfw,
+  flight.tow,
+  flight.lw,
+  flight.zfwIndex,
+  flight.towIndex,
+  flight.lwIndex,
+  flight.zfwCg,
+  flight.towCg,
+  flight.lwCg,
+  flight.maxRW,
+  flight.maxZFW,
+  flight.maxTOW,
+  flight.maxLW,
+  flight.performanceMaxTOW
+].every(Number.isFinite)
+
+if (
+  !savedValuesOk ||
+  flight.passengerCalculationOk !== true
+) {
+  alert('Flight cannot be closed - W&B calculation error.')
+  return
+}
+
+if (
+  flight.rw > flight.maxRW ||
+  flight.zfw > flight.maxZFW ||
+  flight.tow > flight.maxTOW ||
+  flight.tow > flight.performanceMaxTOW ||
+  flight.lw > flight.maxLW
+) {
+  alert('Flight cannot be closed - Weight limit exceeded.')
+  return
+}
+
+if (flight.cgStatus !== true) {
+  alert('Flight cannot be closed - CG out of limits.')
+  return
+}
+
+if (flight.a330LoadOk === false) {
+  alert('Flight cannot be closed - A330 load validation failed.')
+  return
+}
+
+if (flight.loadStatus !== 'READY FOR DISPATCH') {
+  alert(
+    `Flight cannot be closed - ${flight.loadStatus || 'Load validation failed'}`
+  )
+  return
+}
   try {
 
     const closedFlight =
@@ -1370,7 +1453,7 @@ function openPassengerFlight(id) {
   }
 
   const passengerAircraft =
-    aircraftDatabase.find(
+    passengerAircraftFleet.find(
       aircraft =>
         aircraft.registration ===
         flight.registration
@@ -1482,9 +1565,9 @@ function openPassengerFlight(id) {
   )
 
   // Go to Passenger Loadsheet
-  setActiveMenu(
-    'Loadsheet'
-  )
+setActiveMenu(
+  'Dashboard'
+)
 }
 function openFreighterFlight(id) {
 
@@ -1571,7 +1654,7 @@ function printClosedPassengerFlight(flight) {
   }
 
   const passengerAircraft =
-    aircraftDatabase.find(
+    passengerAircraftFleet.find(
       aircraft =>
         aircraft.registration ===
         flight.registration
@@ -1587,26 +1670,63 @@ function printClosedPassengerFlight(flight) {
   const savedSeats =
     flight.selectedSeats || []
 
-  const savedForwardSeats =
-    savedSeats.filter(
-      seat => seat <= 59
+  const savedAircraftModel = String(
+  `${passengerAircraft.model || ''} ${passengerAircraft.variant || ''}`
+).toUpperCase()
+
+const savedIsA330 =
+  savedAircraftModel.includes('A330')
+
+const savedIsA320 =
+  savedAircraftModel.includes('A320')
+
+const savedIsB787 =
+  savedAircraftModel.includes('787')
+
+const savedCabinLimits = savedIsA330
+  ? { fwdEnd: 24, midEnd: 156, total: 267 }
+  : savedIsA320
+  ? { fwdEnd: 54, midEnd: 114, total: 168 }
+  : { fwdEnd: 60, midEnd: 130, total: 180 }
+
+const savedForwardSeats = savedIsB787
+  ? Number(flight.fwdAdults || 0) +
+    Number(flight.fwdChildren || 0)
+  : savedSeats.filter(
+      seat => seat >= 0 &&
+      seat < savedCabinLimits.fwdEnd
     ).length
 
-  const savedMidSeats =
-    savedSeats.filter(
-      seat =>
-        seat > 59 &&
-        seat <= 129
+const savedMidSeats = savedIsB787
+  ? Number(flight.midAdults || 0) +
+    Number(flight.midChildren || 0)
+  : savedSeats.filter(
+      seat => seat >= savedCabinLimits.fwdEnd &&
+      seat < savedCabinLimits.midEnd
     ).length
 
-  const savedAftSeats =
-    savedSeats.filter(
-      seat =>
-        seat > 129 &&
-        seat <= 180
+const savedAftSeats = savedIsB787
+  ? Number(flight.aftAdults || 0) +
+    Number(flight.aftChildren || 0)
+  : savedSeats.filter(
+      seat => seat >= savedCabinLimits.midEnd &&
+      seat < savedCabinLimits.total
     ).length
 
   generateLoadsheet({
+
+    isA330SeatMap:
+      String(passengerAircraft.model || '')
+        .toUpperCase().includes('A330'),
+
+    a330LoadOk:
+      flight.a330LoadOk === true,
+
+    cgStatus:
+      flight.cgStatus === true,
+
+    passengerEffectiveMaxTow:
+      flight.performanceMaxTOW,
 
     selectedAircraft:
       passengerAircraft,
@@ -1633,7 +1753,9 @@ function printClosedPassengerFlight(flight) {
       flight.zfw || 0,
 
     rw:
-      flight.rampWeight || 0,
+  flight.rw ??
+  flight.rampWeight ??
+  (Number(flight.zfw) + Number(flight.rampFuel)),
 
     tow:
       flight.tow || 0,
@@ -1645,13 +1767,25 @@ function printClosedPassengerFlight(flight) {
       flight.towCg || 0,
 
     zfCg:
-      flight.zfwCg || 0,
+  flight.zfwCg ?? NaN,
 
-    trim:
-      flight.trim || 0,
+zfi:
+  flight.zfwIndex ?? NaN,
 
-    toCg:
-      flight.towCg || 0,
+trim:
+  flight.trim ?? NaN,
+
+toCg:
+  flight.towCg ?? NaN,
+
+toi:
+  flight.towIndex ?? NaN,
+
+landingCg:
+  flight.lwCg ?? NaN,
+
+li:
+  flight.lwIndex ?? NaN,
 
     taxiFuel:
       flight.taxiFuel || 0,
@@ -1952,39 +2086,46 @@ const isA320SeatMap =
   String(selectedAircraft?.model || '').toUpperCase().includes('A320') ||
   String(selectedAircraft?.variant || '').toUpperCase().includes('A320')
 
+
 const isB787SeatMap =
   String(selectedAircraft?.model || '').toUpperCase().includes('787') ||
-  String(selectedAircraft?.variant || '').toUpperCase().includes('787')
-
+  String(selectedAircraft?.variant || '').toUpperCase().includes('787');
+const isA330SeatMap =
+  String(selectedAircraft?.model || '').toUpperCase().includes('A330') ||
+  String(selectedAircraft?.variant || '').toUpperCase().includes('A330');
 const forwardSeats = selectedSeats.filter(seat => {
-  if (isB787SeatMap) return seat >= 0 && seat < 30
+  if (isA330SeatMap) return seat >= 0 && seat < 24;
+  if (isB787SeatMap) return seat >= 0 && seat < 30;
 
-  const row = Math.floor(seat / 6) + 1
+  const row = Math.floor(seat / 6) + 1;
 
   return isA320SeatMap
     ? row <= 9
-    : seat <= 59
-}).length
+    : seat <= 59;
+}).length;
 
 const midSeats = selectedSeats.filter(seat => {
-  if (isB787SeatMap) return seat >= 30 && seat < 174
+  if (isA330SeatMap) return seat >= 24 && seat < 156;
+  if (isB787SeatMap) return seat >= 30 && seat < 174;
 
-  const row = Math.floor(seat / 6) + 1
+  const row = Math.floor(seat / 6) + 1;
 
   return isA320SeatMap
     ? row >= 10 && row <= 19
-    : seat > 59 && seat <= 129
-}).length
+    : seat > 59 && seat <= 129;
+}).length;
 
 const aftSeats = selectedSeats.filter(seat => {
-  if (isB787SeatMap) return seat >= 174 && seat < 300
+  if (isA330SeatMap) return seat >= 156 && seat < 267;
+  if (isB787SeatMap) return seat >= 174 && seat < 300;
 
-  const row = Math.floor(seat / 6) + 1
+  const row = Math.floor(seat / 6) + 1;
 
   return isA320SeatMap
     ? row >= 20 && row <= 28
-    : seat > 129 && seat <= 179
-}).length
+    : seat > 129 && seat <= 179;
+}).length;
+
 
 
 const paxMoment =
@@ -2002,6 +2143,53 @@ const [ catering,setCatering] = useState( 0 )
   const calculatedFwdCabinPax = fwdAdults + fwdChildren
 const calculatedMidCabinPax = midAdults + midChildren
 const calculatedAftCabinPax = aftAdults + aftChildren
+const a330Calculation = (() => {
+  if (!isA330SeatMap || !selectedAircraft) {
+    return null;
+  }
+
+  try {
+    return calculateA330CompleteFlightBalance({
+      dowKg: Number(selectedAircraft.basicWeight),
+      doi: Number(selectedAircraft.basicIndex),
+
+      fwdKg:
+        fwdAdults * 80 +
+        fwdChildren * 40 +
+        fwdInfants * 20,
+
+      midKg:
+        midAdults * 80 +
+        midChildren * 40 +
+        midInfants * 20,
+
+      aftKg:
+        aftAdults * 80 +
+        aftChildren * 40 +
+        aftInfants * 20,
+
+      fwdSeats: calculatedFwdCabinPax,
+      midSeats: calculatedMidCabinPax,
+      aftSeats: calculatedAftCabinPax,
+
+      forwardCargoKg: Number(forwardCargo),
+      aftCargoKg: Number(aftCargo),
+
+      extraCrewKg: extraCrew * 85,
+      extraCateringKg: catering ? 250 : 0,
+
+      rampFuelKg: Number(fuel),
+      taxiFuelKg: Number(taxiFuel),
+      tripFuelKg: Number(tripFuel)
+    });
+  } catch (error) {
+    console.warn("A330 CALCULATION ERROR:", error.message);
+    return null;
+  }
+})();
+if (isA330SeatMap && a330Calculation) {
+  console.log("A330 W&B RESULT:", a330Calculation);
+}
   const payload = passengerWeight + forwardCargo + aftCargo
 const zfw =
   selectedAircraft.basicWeight +
@@ -2120,7 +2308,8 @@ selectedSeats.forEach(seat => {
 
 })
 
-const paxIndex = isB787SeatMap
+
+const paxIndex = (isB787SeatMap || isA330SeatMap)
   ? (
       (
         (fwdAdults * 80 + fwdChildren * 40 + fwdInfants * 20) *
@@ -2135,7 +2324,7 @@ const paxIndex = isB787SeatMap
         (selectedAircraft.seatArmAft - selectedAircraft.indexReferenceArm)
       )
     ) / selectedAircraft.indexConstant
-  : (fwdPax * -0.7) + (aftPax * 0.7)
+  : (fwdPax * -0.7) + (aftPax * 0.7);
 
 const FuelMoment = calculateMoment(fuel,selectedAircraft.FuelArm)
 const forwardCargoMoment = forwardCargo * selectedAircraft.forwardCargoArm
@@ -2151,11 +2340,22 @@ const cg = arm > 0 ? (( arm - selectedAircraft.lemac) / selectedAircraft.mac) * 
 
 const dow = selectedAircraft.basicWeight
 const cateringWeight = catering ? 250 :0
-const effectiveBasicWeight = dow + (extraCrew * 85) + cateringWeight
-const crewConfiguration = extraCrew > 0 ? `2/${4 + extraCrew}` : selectedAircraft.basicConfig
+const effectiveBasicWeight =
+  dow +
+  (extraCrew * 85) +
+  (isA330SeatMap
+    ? (catering ? 250 : 0)
+    : cateringWeight)
+const crewConfiguration = isA330SeatMap
+  ? `2/${10 + Number(extraCrew)}`
+  : extraCrew > 0
+    ? `2/${4 + extraCrew}`
+    : selectedAircraft.basicConfig
 const basicWeightDelta = effectiveBasicWeight - selectedAircraft.basicWeight
 const effectiveBasicMoment = (extraCrew * 85 * 360) + (catering ? 250 * 420 : 0)
-const doi = selectedAircraft.basicIndex + (extraCrew * 0.1)
+const doi = isA330SeatMap
+  ? Number(selectedAircraft.basicIndex)
+  : selectedAircraft.basicIndex + (extraCrew * 0.1)
 
 const cargoDow = selectedCargoAircraft.basicWeight
 
@@ -2398,7 +2598,17 @@ useEffect(() => {
 
 }, [cargoFlightTo])
 const index = Number.isFinite(totalMoment) ? calculateIndex(totalMoment) :0
-const effectiveBasicIndex = doi + (extraCrew *0.1) + (catering? 0.2 : 0)
+const effectiveBasicIndex = isA330SeatMap
+  ? (
+      doi +
+      (
+        extraCrew * 85 *
+        (9.8 - 33.1555)
+      ) / 1000
+    )
+  : doi +
+    (extraCrew * 0.1) +
+    (catering ? 0.2 : 0)
 const cargoIndex = isB787SeatMap
   ? (
       (Number(forwardCargo || 0) * (647.2 - 1199.2)) / 200000 +
@@ -2409,27 +2619,45 @@ const cargoIndex = isB787SeatMap
       getAftBagIndex(aftCargo)
     )
 
-const zfi = effectiveBasicIndex + paxIndex + cargoIndex
+const zfi = isA330SeatMap
+  ? (a330Calculation?.zeroFuel?.zfwIndex ?? NaN)
+  : effectiveBasicIndex + paxIndex + cargoIndex
 const zfiDebug = effectiveBasicIndex + cargoIndex
+const safeA320FuelIndex = (fuelKg) => {
+  try {
+    return calculateA320FuelIndex(fuelKg)
+  } catch (error) {
+    console.warn(
+      'A320 FUEL INDEX ERROR:',
+      error.message
+    )
+
+    return NaN
+  }
+}
 const FuelIndex = isA320SeatMap
-  ? calculateA320FuelIndex(fuel)
+  ? safeA320FuelIndex(fuel)
   : getFuelIndex(fuel)
 
-const toi = isA320SeatMap
-  ? zfi + calculateA320FuelIndex(
-      Math.max(fuel - taxiFuel, 0)
-    )
-  : zfi + FuelIndex
+const toi = isA330SeatMap
+  ? (a330Calculation?.takeoff?.index ?? NaN)
+  : isA320SeatMap
+    ? zfi + safeA320FuelIndex(
+        Math.max(fuel - taxiFuel, 0)
+      )
+    : zfi + FuelIndex
 
 const tripFuelIndex = isA320SeatMap
   ? 0
   : getFuelIndex(tripFuel)
 
-const li = isA320SeatMap
-  ? zfi + calculateA320FuelIndex(
-      Math.max(fuel - taxiFuel - tripFuel, 0)
-    )
-  : toi - tripFuelIndex
+const li = isA330SeatMap
+  ? (a330Calculation?.landing?.index ?? NaN)
+  : isA320SeatMap
+    ? zfi + safeA320FuelIndex(
+        Math.max(fuel - taxiFuel - tripFuel, 0)
+      )
+    : toi - tripFuelIndex
 function getNearestCg(index){
 const minIndex=25
 const maxIndex=90
@@ -2460,6 +2688,9 @@ const aircraftFuelCapacityKg = {
 
   // B787-9 — Generic Training
   'B787-9': 101000,
+
+  // A330-202 — Generic Training
+  'A330-202': A330_MAX_FUEL,
 };
 
 const aircraftSummary =
@@ -2469,75 +2700,101 @@ const aircraftSummary =
   ) ||
     aircraftSummaryFleet[0];
      console.log('FLEET SAMPLE:', aircraftSummaryFleet[0])
-const paxZfwArm = indexToArm(
-  zfi,
-  zfw,
-  selectedAircraft.indexReferenceArm,
-  selectedAircraft.indexConstant,
-  selectedAircraft.indexOffset
-)
+const paxZfwArm = isA330SeatMap
+  ? (a330Calculation?.zeroFuel?.zfwArm ?? NaN)
+  : indexToArm(
+      zfi,
+      zfw,
+      selectedAircraft.indexReferenceArm,
+      selectedAircraft.indexConstant,
+      selectedAircraft.indexOffset
+    )
 
-const paxTakeoffArm = indexToArm(
-  toi,
-  tow,
-  selectedAircraft.indexReferenceArm,
-  selectedAircraft.indexConstant,
-  selectedAircraft.indexOffset
-)
+const paxTakeoffArm = isA330SeatMap
+  ? (a330Calculation?.takeoff?.arm ?? NaN)
+  : indexToArm(
+      toi,
+      tow,
+      selectedAircraft.indexReferenceArm,
+      selectedAircraft.indexConstant,
+      selectedAircraft.indexOffset
+    )
 
-const paxLandingArm = indexToArm(
-  li,
-  ldw,
-  selectedAircraft.indexReferenceArm,
-  selectedAircraft.indexConstant,
-  selectedAircraft.indexOffset
-)
+const paxLandingArm = isA330SeatMap
+  ? (a330Calculation?.landing?.arm ?? NaN)
+  : indexToArm(
+      li,
+      ldw,
+      selectedAircraft.indexReferenceArm,
+      selectedAircraft.indexConstant,
+      selectedAircraft.indexOffset
+    )
 
-const zfCg = getCG(
-  paxZfwArm,
-  selectedAircraft.lemac,
-  selectedAircraft.mac
-)
+const zfCg = isA330SeatMap
+  ? (a330Calculation?.zeroFuel?.zfwCG ?? NaN)
+  : getCG(
+      paxZfwArm,
+      selectedAircraft.lemac,
+      selectedAircraft.mac
+    )
 
-const toCg = getCG(
-  paxTakeoffArm,
-  selectedAircraft.lemac,
-  selectedAircraft.mac
-)
-const trim = calculatePassengerTrim(
-  tow,
-  toCg
-)
-const lwCg = getCG(
-  paxLandingArm,
-  selectedAircraft.lemac,
-  selectedAircraft.mac
-)
+const toCg = isA330SeatMap
+  ? (a330Calculation?.takeoff?.cg ?? NaN)
+  : getCG(
+      paxTakeoffArm,
+      selectedAircraft.lemac,
+      selectedAircraft.mac
+    )
+
+const trim = isA330SeatMap
+  ? calculateA330Trim(toCg)
+  : isB787SeatMap
+    ? calculateB787Trim(tow, toCg)
+    : isA320SeatMap
+      ? calculateA320Trim(toCg)
+      : String(selectedAircraft?.type || '')
+          .toUpperCase()
+          .startsWith('B737')
+        ? calculatePassengerTrim(tow, toCg)
+        : NaN
+
+const lwCg = isA330SeatMap
+  ? (a330Calculation?.landing?.cg ?? NaN)
+  : getCG(
+      paxLandingArm,
+      selectedAircraft.lemac,
+      selectedAircraft.mac
+    )
 
 
-const toWithinEnvelope = isB787SeatMap
+const toWithinEnvelope = isA330SeatMap
   ? (
-      validateB787TrainingEnvelope({
-        phase: 'TAKEOFF',
-        weightKg: Number(tow),
-        cgMacPercent: Number(toCg)
-      }).ok === true &&
+      a330Calculation?.cgValidation?.TAKEOFF?.cgOk === true &&
       tow <= selectedAircraft.maxTOW
     )
-  : isA320SeatMap
+  : isB787SeatMap
     ? (
-        validateA320CGEnvelope({
+        validateB787TrainingEnvelope({
           phase: 'TAKEOFF',
           weightKg: Number(tow),
           cgMacPercent: Number(toCg)
         }).ok === true &&
         tow <= selectedAircraft.maxTOW
       )
-    : (
-        toCg >= 18 &&
-        toCg <= 32 &&
-        tow <= selectedAircraft.maxTOW
-      );
+    : isA320SeatMap
+      ? (
+          validateA320CGEnvelope({
+            phase: 'TAKEOFF',
+            weightKg: Number(tow),
+            cgMacPercent: Number(toCg)
+          }).ok === true &&
+          tow <= selectedAircraft.maxTOW
+        )
+      : (
+          toCg >= 18 &&
+          toCg <= 32 &&
+          tow <= selectedAircraft.maxTOW
+        );
 
 function isInsideEnvelope(x, y){
 const polygon=[
@@ -2580,62 +2837,122 @@ return inside
 }
 
 
-const zfWithinEnvelope = isB787SeatMap
-  ? validateB787TrainingEnvelope({
-      phase: 'ZFW',
-      weightKg: Number(zfw),
-      cgMacPercent: Number(zfCg)
-    }).ok === true
-  : isA320SeatMap
-    ? (
-        validateA320CGEnvelope({
-          phase: 'ZFW',
-          weightKg: Number(zfw),
-          cgMacPercent: Number(zfCg)
-        }).ok === true &&
-        zfw <= selectedAircraft.maxZFW
-      )
-    : (
-        zfw <= selectedAircraft.maxZFW &&
-        zfCg >= 18 &&
-        zfCg <= 34
-      );
+const zfWithinEnvelope = isA330SeatMap
+  ? (
+      a330Calculation?.cgValidation?.ZFW?.cgOk === true &&
+      zfw <= selectedAircraft.maxZFW
+    )
+  : isB787SeatMap
+    ? validateB787TrainingEnvelope({
+        phase: 'ZFW',
+        weightKg: Number(zfw),
+        cgMacPercent: Number(zfCg)
+      }).ok === true
+    : isA320SeatMap
+      ? (
+          validateA320CGEnvelope({
+            phase: 'ZFW',
+            weightKg: Number(zfw),
+            cgMacPercent: Number(zfCg)
+          }).ok === true &&
+          zfw <= selectedAircraft.maxZFW
+        )
+      : (
+          zfw <= selectedAircraft.maxZFW &&
+          zfCg >= 18 &&
+          zfCg <= 34
+        );
 
 const passengerEnvelopeCheck = validatePassengerEnvelope({
   zfi,
   toi,
   zfw,
   tow
-})
+});
 
-const passengerZfwInside = (isA320SeatMap || isB787SeatMap)
+const passengerZfwInside = (
+  isA330SeatMap ||
+  isA320SeatMap ||
+  isB787SeatMap
+)
   ? zfWithinEnvelope
   : passengerEnvelopeCheck.zfwInside;
 
-const passengerTowInside = (isA320SeatMap || isB787SeatMap)
+const passengerTowInside = (
+  isA330SeatMap ||
+  isA320SeatMap ||
+  isB787SeatMap
+)
   ? toWithinEnvelope
   : passengerEnvelopeCheck.towInside;
 const trimLabel = trim < 4 ? 'NOSE UP' : trim > 7 ? 'NOSE DOWN' : 'SET'
+const passengerCalculationOk = [
+  rw,
+  zfw,
+  tow,
+  ldw,
+  zfi,
+  toi,
+  li,
+  zfCg,
+  toCg
+].every(Number.isFinite);
+const b787LandingInside = isB787SeatMap
+  ? validateB787TrainingEnvelope({
+      phase: 'LANDING',
+      weightKg: Number(ldw),
+      cgMacPercent: Number(lwCg)
+    }).ok === true
+  : true;
 const cgStatus =
-  zfWithinEnvelope &&
-  toWithinEnvelope &&
-  passengerZfwInside &&
-  passengerTowInside;
+  passengerCalculationOk &&
+  (
+    isA330SeatMap
+      ? (
+          zfWithinEnvelope &&
+          toWithinEnvelope &&
+          a330Calculation?.cgValidation?.LANDING?.cgOk === true
+        )
+      : (
+          zfWithinEnvelope &&
+          toWithinEnvelope &&
+          passengerZfwInside &&
+          passengerTowInside &&
+          b787LandingInside
+        )
+        
+  );
 
 const loadStatus =
-  zfw > selectedAircraft.maxZFW
-    ? 'ZFW LIMIT EXCEEDED'
-    : tow > passengerEffectiveMaxTow
-      ? 'TOW LIMIT EXCEEDED'
-      : ldw > selectedAircraft.maxLW
-        ? 'LANDING WEIGHT LIMIT EXCEEDED'
-        : rw > selectedAircraft.maxRW
-          ? 'RAMP WEIGHT LIMIT EXCEEDED'
-          : isB787SeatMap
-            ? 'CG VALIDATION PENDING'
-            : !cgStatus
-              ? 'CG OUT OF LIMITS'
-              : 'READY FOR DISPATCH';
+  !passengerCalculationOk
+    ? 'W&B CALCULATION ERROR'
+    : zfw > selectedAircraft.maxZFW
+      ? 'ZFW LIMIT EXCEEDED'
+      : tow > passengerEffectiveMaxTow
+        ? 'TOW LIMIT EXCEEDED'
+        : ldw > selectedAircraft.maxLW
+          ? 'LANDING WEIGHT LIMIT EXCEEDED'
+          : rw > selectedAircraft.maxRW
+            ? 'RAMP WEIGHT LIMIT EXCEEDED'
+            : isA330SeatMap
+              ? (
+                  !a330Calculation
+                    ? 'W&B CALCULATION ERROR'
+                    : !a330Calculation.allWeightsOk
+                      ? 'WEIGHT LIMIT EXCEEDED'
+                      : !a330Calculation.allPassengersOk
+                        ? 'PASSENGER LIMIT EXCEEDED'
+                        : !a330Calculation.allCargoOk
+                          ? 'CARGO LIMIT EXCEEDED'
+                          : !cgStatus
+                            ? 'CG OUT OF LIMITS'
+                            : !a330Calculation.allLoadOk
+                              ? 'LOAD VALIDATION ERROR'
+                              : 'READY FOR DISPATCH'
+                )
+              : !cgStatus
+  ? 'CG OUT OF LIMITS'
+  : 'READY FOR DISPATCH';
 const cgLabel = cg < 18 ? 'FORWARD' : cg > 32 ? 'AFT' : 'NORMAL'
 const zfwStatus = zfw <= selectedAircraft.maxZFW
 const towStatus = tow <= selectedAircraft.maxTOW
@@ -2660,7 +2977,25 @@ function loadCabins() {
     model.includes('787') ||
     variant.includes('787')
 
-  const zones = isB787
+  const zones = isA330SeatMap
+  ? [
+      {
+        start: 0,
+        capacity: A330_CABIN_CAPACITY.FWD,
+        passengers: calculatedFwdCabinPax
+      },
+      {
+        start: 24,
+        capacity: A330_CABIN_CAPACITY.MID,
+        passengers: calculatedMidCabinPax
+      },
+      {
+        start: 156,
+        capacity: A330_CABIN_CAPACITY.AFT,
+        passengers: calculatedAftCabinPax
+      }
+    ]
+  : isB787
     ? [
         { start: 0, capacity: 30, passengers: calculatedFwdCabinPax },
         { start: 30, capacity: 144, passengers: calculatedMidCabinPax },
@@ -2828,9 +3163,20 @@ async function saveCurrentPassengerFlight() {
 
    payload,
 
+rw,
 zfw,
 tow,
 lw,
+
+passengerCalculationOk,
+cgStatus,
+loadStatus,
+
+a330LoadOk: isA330SeatMap
+  ? a330Calculation?.allLoadOk === true
+  : null,
+
+validationVersion: 1,
 
     zfwIndex: zfi,
     towIndex: toi,
@@ -2859,13 +3205,19 @@ lw,
     effectiveBasicIndex,
 
     maxZFW:
-      selectedAircraft.maxZFW,
+  selectedAircraft.maxZFW,
 
-    maxTOW:
-      selectedAircraft.maxTOW,
+maxTOW:
+  selectedAircraft.maxTOW,
 
-    maxLW:
-      selectedAircraft.maxLW
+maxLW:
+  selectedAircraft.maxLW,
+
+maxRW:
+  selectedAircraft.maxRW,
+
+performanceMaxTOW:
+  passengerEffectiveMaxTow
   }
   console.log('PASSENGER SAVE WEIGHTS:', {
   zfw,
@@ -7482,12 +7834,48 @@ const aircraft =
 
 
 if (aircraft) {
+
   if (aircraft.id !== selectedAircraft?.id) {
+
+    // Reset active flight
+    setActivePassengerFlightId(null);
+
+    // Reset seat map
     setSelectedSeats([]);
+
+    // Reset FWD passengers
+    setFwdAdults(0);
+    setFwdChildren(0);
+    setFwdInfants(0);
+
+    // Reset MID passengers
+    setMidAdults(0);
+    setMidChildren(0);
+    setMidInfants(0);
+
+    // Reset AFT passengers
+    setAftAdults(0);
+    setAftChildren(0);
+    setAftInfants(0);
+
+    // Reset cargo
+    setForwardCargo(0);
+    setAftCargo(0);
+
+    // Reset fuel
+    setFuel(0);
+    setTaxiFuel(0);
+    setTripFuel(0);
+
+    // Reset additional crew and catering
+    setExtraCrew(0);
+    setCatering(false);
+
   }
 
   setSelectedAircraft(aircraft);
   setAircraftSummaryRegistration(aircraft.registration);
+
 }
 
 
@@ -7811,15 +8199,31 @@ status={
 />
 
 <StatusCard
-compact={true}
-  title={`TRIM · ${trimLabel}`}
+  compact={true}
 
-  value={trim.toFixed(1)}
+  title={
+    Number.isFinite(trim)
+      ? `TRIM · ${trimLabel}`
+      : 'TRIM'
+  }
 
-  unit="U"
+  value={
+    Number.isFinite(trim)
+      ? Math.abs(trim).toFixed(1)
+      : 'N/A'
+  }
 
-  status={true}
+  unit={
+    Number.isFinite(trim)
+      ? Math.abs(trim) < 0.05
+        ? ''
+        : trim < 0
+          ? 'DN'
+          : 'UP'
+      : ''
+  }
 
+  status={Number.isFinite(trim)}
 />
     </div>
     <div
@@ -7855,13 +8259,27 @@ compact={true}
   <input
     type="number"
     min="0"
-    max={isB787SeatMap ? 31750 : selectedAircraft?.model?.toUpperCase().includes('A320') ? 3402 : 3558}
+    max={
+      isA330SeatMap
+        ? A330_CARGO_LIMITS.FORWARD_CARGO
+        : isB787SeatMap
+          ? 31750
+          : selectedAircraft?.model?.toUpperCase().includes('A320')
+            ? 3402
+            : 3558
+    }
     value={forwardCargo === 0 ? '' : forwardCargo}
     onChange={(e) => {
       const value = parseInt(e.target.value, 10) || 0
       setForwardCargo(Math.max(0, Math.min(value,
-  isB787SeatMap ? 31750 : selectedAircraft?.model?.toUpperCase().includes('A320') ? 3402 : 3558
-)))
+        isA330SeatMap
+          ? A330_CARGO_LIMITS.FORWARD_CARGO
+          : isB787SeatMap
+            ? 31750
+            : selectedAircraft?.model?.toUpperCase().includes('A320')
+              ? 3402
+              : 3558
+      )))
     }}
     style={{
       width: '100%',
@@ -7881,11 +8299,13 @@ compact={true}
 }}>
   MAX FORWARD: {
     (
-      isB787SeatMap
-        ? 31750
-        : selectedAircraft?.model?.toUpperCase().includes('A320')
-          ? 3402
-          : 3558
+      isA330SeatMap
+        ? A330_CARGO_LIMITS.FORWARD_CARGO
+        : isB787SeatMap
+          ? 31750
+          : selectedAircraft?.model?.toUpperCase().includes('A320')
+            ? 3402
+            : 3558
     ).toLocaleString('es-AR')
   } KG
 </div>
@@ -7893,16 +8313,30 @@ compact={true}
 <div style={{ marginTop: '15px', maxWidth: '250px' }}>
   <label>Aft Cargo (kg)</label>
 
-  <input
+<input
     type="number"
     min="0"
-    max={isB787SeatMap ? 28390 : selectedAircraft?.model?.toUpperCase().includes('A320') ? 6033 : 4444}
+    max={
+      isA330SeatMap
+        ? A330_CARGO_LIMITS.AFT_CARGO
+        : isB787SeatMap
+          ? 28390
+          : selectedAircraft?.model?.toUpperCase().includes('A320')
+            ? 6033
+            : 4444
+    }
     value={aftCargo === 0 ? '' : aftCargo}
     onChange={(e) => {
       const value = parseInt(e.target.value, 10) || 0
       setAftCargo(Math.max(0, Math.min(value,
-  isB787SeatMap ? 28390 : selectedAircraft?.model?.toUpperCase().includes('A320') ? 6033 : 4444
-)))
+        isA330SeatMap
+          ? A330_CARGO_LIMITS.AFT_CARGO
+          : isB787SeatMap
+            ? 28390
+            : selectedAircraft?.model?.toUpperCase().includes('A320')
+              ? 6033
+              : 4444
+      )))
     }}
     style={{
       width: '100%',
@@ -7920,13 +8354,15 @@ compact={true}
   fontSize: '11px',
   color: '#8fa0b7'
 }}>
-  MAX AFT: {
+ MAX AFT: {
     (
-      isB787SeatMap
-        ? 28390
-        : selectedAircraft?.model?.toUpperCase().includes('A320')
-          ? 6033
-          : 4444
+      isA330SeatMap
+        ? A330_CARGO_LIMITS.AFT_CARGO
+        : isB787SeatMap
+          ? 28390
+          : selectedAircraft?.model?.toUpperCase().includes('A320')
+            ? 6033
+            : 4444
     ).toLocaleString('es-AR')
   } KG
 </div>
@@ -7943,12 +8379,23 @@ compact={true}
   }}
 >
   
-{isB787SeatMap ? (
+{isA330SeatMap ? (
+  <A330EnvelopeChart
+    zfw={zfw}
+    tow={tow}
+    ldw={ldw}
+    zfi={zfi}
+    toi={toi}
+    li={li}
+  />
+) : isB787SeatMap ? (
   <B787EnvelopeChart
     zfw={zfw}
     tow={tow}
     zfi={zfi}
     toi={toi}
+    ldw={ldw}
+    li={li}
   />
 ) : isA320SeatMap ? (
 
@@ -8086,12 +8533,14 @@ flexDirection: 'column',
   }}
       onClick={() => {
   if (
-  !cgStatus ||
-  zfw > selectedAircraft.maxZFW ||
-  tow > passengerEffectiveMaxTow ||
-  ldw > selectedAircraft.maxLW ||
-  rw > selectedAircraft.maxRW
-) {
+    (isA330SeatMap &&
+      a330Calculation?.allLoadOk !== true) ||
+    !cgStatus ||
+    zfw > selectedAircraft.maxZFW ||
+    tow > passengerEffectiveMaxTow ||
+    ldw > selectedAircraft.maxLW ||
+    rw > selectedAircraft.maxRW
+  ) {
     let message = 'LOADSHEET CANNOT BE GENERATED\n\n'
 
     if (!zfWithinEnvelope || !passengerZfwInside) {
@@ -8116,13 +8565,44 @@ if (ldw > selectedAircraft.maxLW) {
 if (rw > selectedAircraft.maxRW) {
   message += 'MAXIMUM RAMP WEIGHT EXCEEDED\n'
 }
+if (isA330SeatMap) {
+  if (!a330Calculation) {
+    message += 'A330 W&B CALCULATION ERROR\n'
+  } else {
+    if (!a330Calculation.allPassengersOk) {
+      message += 'PASSENGER CAPACITY EXCEEDED\n'
+    }
+
+    if (!a330Calculation.allCargoOk) {
+      message += 'CARGO COMPARTMENT LIMIT EXCEEDED\n'
+    }
+
+    if (!a330Calculation.allWeightsOk) {
+      message += 'A330 WEIGHT LIMIT EXCEEDED\n'
+    }
+
+    if (
+      a330Calculation.cgValidation?.LANDING?.cgOk !== true
+    ) {
+      message += 'LANDING CG OUT OF ENVELOPE\n'
+    }
+
+    if (!a330Calculation.allLoadOk) {
+      message += 'A330 LOAD VALIDATION FAILED\n'
+    }
+  }
+}
     alert(message)
     return
   }
 
   generateLoadsheet({
 
-          selectedAircraft,
+  isA330SeatMap,
+  a330LoadOk: a330Calculation?.allLoadOk === true,
+  passengerEffectiveMaxTow,
+
+  selectedAircraft,
 metarFrom: metar,
 metarTo,
           selectedSeats,
@@ -8150,6 +8630,12 @@ zfi,
 
 toCg,
 toi,
+landingCg: isA330SeatMap
+  ? a330Calculation?.landing?.cg
+  : isB787SeatMap
+    ? lwCg
+    : undefined,
+li,
 flightFrom,
 
 flightTo,

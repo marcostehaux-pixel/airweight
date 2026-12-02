@@ -313,7 +313,56 @@ export const B787_GRAPHIC_INDEX_POLYGONS = {
     [110000, 50]
   ]
 };
+/**
+ * B787-9 — Landing Envelope Training.
+ *
+ * Derived from the existing TAKEOFF polygon,
+ * clipped at Maximum Landing Weight.
+ *
+ * NOT FOR OPERATIONAL USE.
+ */
 
+export const B787_TRAINING_MLW = 192776;
+
+export function buildB787LandingPolygon(polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3) {
+    return [];
+  }
+
+  const result = [];
+
+  for (let i = 0; i < polygon.length; i++) {
+    const current = polygon[i];
+    const next = polygon[(i + 1) % polygon.length];
+
+    const currentInside =
+      current[1] <= B787_TRAINING_MLW;
+
+    const nextInside =
+      next[1] <= B787_TRAINING_MLW;
+
+    if (currentInside) {
+      result.push(current);
+    }
+
+    if (currentInside !== nextInside) {
+      const ratio =
+        (B787_TRAINING_MLW - current[1]) /
+        (next[1] - current[1]);
+
+      const cg =
+        current[0] +
+        ratio * (next[0] - current[0]);
+
+      result.push([
+        cg,
+        B787_TRAINING_MLW
+      ]);
+    }
+  }
+
+  return result;
+}
 /**
  * Polígonos listos para el componente SVG.
  * Formato: [CG %MAC, pesoKg].
@@ -325,6 +374,12 @@ export const B787_GRAPHIC_POLYGONS = {
 
   TAKEOFF: buildB787GraphicPolygon(
     B787_GRAPHIC_INDEX_POLYGONS.TAKEOFF
+  ),
+
+  LANDING: buildB787LandingPolygon(
+    buildB787GraphicPolygon(
+      B787_GRAPHIC_INDEX_POLYGONS.TAKEOFF
+    )
   )
 };
 

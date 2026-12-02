@@ -89,7 +89,18 @@ export function calculatePassengerTrim(
     Object.keys(passengerTrimTable[80])
       .map(Number)
       .sort((a,b)=>a-b)
+  // Prevent calculation outside the trim table
 
+  if (
+    !Number.isFinite(tow) ||
+    !Number.isFinite(cgMac) ||
+    tow < weightRows[0] ||
+    tow > weightRows[weightRows.length - 1] ||
+    cgMac < cgColumns[0] ||
+    cgMac > cgColumns[cgColumns.length - 1]
+  ) {
+    return NaN
+  }
   let lowerWeight = weightRows[0]
   let upperWeight = weightRows[weightRows.length - 1]
 
