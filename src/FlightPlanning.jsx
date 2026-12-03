@@ -25,6 +25,12 @@ import {
   calculateB787FuelPlan,
   calculateB787HoldingFuel
 } from './b787FlightPlanningEngine.js';
+import {
+  A330_TRAINING_REFERENCE,
+  calculateA330FuelPlan,
+  calculateA330HoldingFuel,
+  evaluateA330FuelPlan
+} from './a330FlightPlanningEngine.js';
 export default function FlightPlanning({
   
   passengerAircraft = [],
@@ -52,6 +58,13 @@ const [cruiseLevel, setCruiseLevel] = React.useState('');
 const [averageWind, setAverageWind] = React.useState('');
 const [routeDistance, setRouteDistance] = React.useState('');
 const [alternateDistance, setAlternateDistance] = React.useState('');
+// OPERDAT TRAINING — A330 ALTERNATE PARAMETERS
+
+const [alternateFlightLevel, setAlternateFlightLevel] =
+  React.useState('100');
+
+const [alternateAverageWind, setAlternateAverageWind] =
+  React.useState('0');
 const [alternateGroundSpeed, setAlternateGroundSpeed] =
   React.useState('');
 
@@ -62,6 +75,10 @@ const [alternateFuelFlow, setAlternateFuelFlow] =
 
 const [alternateHoldingTime, setAlternateHoldingTime] =
   React.useState('30');
+  // OPERDAT TRAINING — A330 ADDITIONAL HOLDING
+
+const [a330AdditionalHoldingTime, setA330AdditionalHoldingTime] =
+  React.useState('0');
 // OPERDAT TRAINING
 // Taxi / APU Fuel (kg)
 
@@ -160,11 +177,15 @@ const routeAircraftType = String(
   ''
 ).trim().toUpperCase();
 
-const routeAircraftCode = /^B787(?:-9)?(?:\b|$)/.test(
-  routeAircraftType
-)
-  ? 'B789'
-  : 'B738';
+const routeAircraftCode =
+  /^A330(?:\b|$)/.test(routeAircraftType) ||
+  routeAircraftType === 'A332'
+    ? 'A332'
+    : /^B787(?:-9)?(?:\b|$)/.test(routeAircraftType)
+      ? 'B789'
+      : 'B738';
+
+const isA330 = routeAircraftCode === 'A332';
 
 const selectedTrainingRoute = findTrainingRoute(
   departure,
@@ -245,8 +266,106 @@ const selectedAlternateRoute = findTrainingRoute(
   alternate,
   routeAircraftCode
 );
+// OPERDAT TRAINING — A330-202 FUEL PLANNING
 
+const a330PlanningInputs = {
+  departure,
+  destination,
+  alternate,
 
+  groundDistance:
+    selectedTrainingRoute?.distanceNM ?? NaN,
+
+  alternateGroundDistance:
+    selectedAlternateRoute?.distanceNM ?? NaN,
+
+  averageWind:
+    averageWind === '' ? NaN : Number(averageWind),
+
+  alternateAverageWind:
+    alternateAverageWind === ''
+      ? NaN
+      : Number(alternateAverageWind),
+
+  zeroFuelWeight:
+    zfw === '' ? NaN : Number(zfw),
+
+  cruiseLevel:
+    cruiseLevel === '' ? NaN : Number(cruiseLevel),
+
+  alternateFlightLevel:
+    Number(alternateFlightLevel),
+
+  taxiFuelKg:
+    taxiFuel === '' ? NaN : Number(taxiFuel),
+
+  extraFuelKg:
+    extraFuel === '' ? 0 : Number(extraFuel),
+
+  tankeringFuelKg:
+    tankeringFuel === '' ? 0 : Number(tankeringFuel),
+
+  etopsFuelKg:
+    etopsFuel === '' ? 0 : Number(etopsFuel),
+
+  ballastFuelKg:
+    ballastFuel === '' ? 0 : Number(ballastFuel),
+
+  policyFuelKg:
+    policyFuel === '' ? 0 : Number(policyFuel),
+
+  isaDeviation: 0
+};
+
+// A330 — BASE FUEL PLAN WITHOUT ADDITIONAL HOLDING
+
+const a330BaseFuelPlan =
+  isA330 &&
+  selectedTrainingRoute &&
+  selectedAlternateRoute
+    ? calculateA330FuelPlan({
+        ...a330PlanningInputs,
+        holdingFuelKg: 0
+      })
+    : null;
+
+// A330 — ADDITIONAL HOLDING FUEL
+
+const a330AdditionalHoldingResult =
+  a330BaseFuelPlan &&
+  Number(a330AdditionalHoldingTime) > 0
+    ? calculateA330HoldingFuel({
+        holdingWeight:
+          a330BaseFuelPlan.estimatedLandingWeight,
+
+        holdingAltitudeFt:
+          A330_TRAINING_REFERENCE.finalReserveAltitudeFt,
+
+        holdingTimeMinutes:
+          Number(a330AdditionalHoldingTime)
+      })
+    : null;
+
+// A330 — COMPLETE FUEL PLAN
+
+const a330FuelPlan =
+  !a330BaseFuelPlan
+    ? null
+    : Number(a330AdditionalHoldingTime) === 0
+      ? a330BaseFuelPlan
+      : a330AdditionalHoldingResult
+        ? calculateA330FuelPlan({
+            ...a330PlanningInputs,
+            holdingFuelKg:
+              a330AdditionalHoldingResult.holdingFuel
+          })
+        : null;
+
+// A330 — FUEL PLAN VALIDATION
+
+const a330FuelEvaluation = isA330
+  ? evaluateA330FuelPlan(a330FuelPlan)
+  : null;
 
 const alternateFuelResult =
   selectedAlternateRoute?.distanceNM != null &&
@@ -335,7 +454,7 @@ const preliminaryFuelDistribution =
   aircraft.type || aircraft.model || ''
 ).trim();
 
-return /^(B737-800|A320|B787-9)/i.test(aircraftType);
+return /^(B737-800|A320|B787-9|A330|A332)/i.test(aircraftType);
 })
     .filter((aircraft, index, array) =>
       array.findIndex(item =>
@@ -359,9 +478,7 @@ const isB787 = /^B787(?:-9)?(?:\b|$)/.test(
   selectedAircraftType
 );
 
-const trainingAircraftCode = isB787
-  ? 'B789'
-  : 'B738';
+const trainingAircraftCode = routeAircraftCode;
 const currentOFPInputs = JSON.stringify({
   flightNumber,
   selectedRegistration,
@@ -372,7 +489,10 @@ const currentOFPInputs = JSON.stringify({
   cruiseLevel,
   averageWind,
   alternateGroundSpeed,
+  alternateFlightLevel,
+alternateAverageWind,
   alternateHoldingTime,
+  a330AdditionalHoldingTime,
   taxiFuel,
   extraFuel,
   tankeringFuel,
@@ -398,7 +518,152 @@ const isB787Preview = routeAircraftCode === 'B789';
 const b787Preview = isB787Preview
   ? b787FuelPlan
   : null;
-const ofpDisplayData = generatedOFP ?? {
+  // OPERDAT TRAINING — A330-202 OFP DATA
+
+const a330OFPData = isA330
+  ? {
+      aircraftCode: 'A332',
+      aircraftType: 'A330-202',
+
+      flightNumber,
+      registration: selectedRegistration,
+      origin: departure,
+      destination,
+      alternate,
+
+      routeText:
+        selectedTrainingRoute?.routeText ??
+        "ROUTE NOT ASSIGNED",
+
+      ezfw:
+        zfw === '' ? null : Number(zfw),
+
+      cruiseLevel,
+
+      averageWind:
+        averageWind === ''
+          ? null
+          : Number(averageWind),
+
+      groundDistance:
+        selectedTrainingRoute?.distanceNM ?? null,
+
+      alternateDistance:
+        selectedAlternateRoute?.distanceNM ?? null,
+
+      alternateFlightLevel:
+        Number(alternateFlightLevel),
+
+      alternateAverageWind:
+        alternateAverageWind === ''
+          ? null
+          : Number(alternateAverageWind),
+
+      airDistance:
+        a330FuelPlan?.airDistance ?? null,
+
+      alternateAirDistance:
+        a330FuelPlan?.alternateAirDistance ?? null,
+
+      estimatedTimeHours:
+        Number.isFinite(
+          a330FuelPlan?.estimatedTripTimeMinutes
+        )
+          ? a330FuelPlan.estimatedTripTimeMinutes / 60
+          : null,
+
+      alternateTimeMinutes:
+        a330FuelPlan?.alternateTimeMinutes ?? null,
+
+      tripFuel:
+        a330FuelPlan?.tripFuel ?? null,
+
+      contingencyFuel:
+        a330FuelPlan?.contingencyFuel ?? null,
+
+      alternateFuel:
+        a330FuelPlan?.alternateFuel ?? null,
+
+      finalReserveFuel:
+        a330FuelPlan?.finalReserveFuel ?? null,
+
+      finalReserveTimeMinutes:
+        a330FuelPlan
+          ? A330_TRAINING_REFERENCE.finalReserveTimeMinutes
+          : null,
+
+      holdingFuel:
+        a330FuelPlan?.holdingFuel ?? null,
+
+      holdingTimeMinutes:
+        a330FuelPlan
+          ? Number(a330AdditionalHoldingTime)
+          : null,
+
+      taxiFuel:
+        a330FuelPlan?.taxiFuel ?? null,
+
+      extraFuel:
+        a330FuelPlan?.extraFuel ?? null,
+
+      tankeringFuel:
+        a330FuelPlan?.tankeringFuel ?? null,
+
+      etopsFuel:
+        a330FuelPlan?.etopsFuel ?? null,
+
+      ballastFuel:
+        a330FuelPlan?.ballastFuel ?? null,
+
+      policyFuel:
+        a330FuelPlan?.policyFuel ?? null,
+
+      requiredFuel:
+        a330FuelPlan?.requiredFuel ?? null,
+
+      totalFuel:
+        a330FuelPlan?.totalFuel ?? null,
+
+      takeoffFuel:
+        a330FuelPlan?.takeoffFuel ?? null,
+
+      destinationRemainingFuel:
+        a330FuelPlan?.destinationRemainingFuel ?? null,
+
+      alternateRemainingFuel:
+        a330FuelPlan?.alternateRemainingFuel ?? null,
+
+      alternatePlanningRemainingFuel:
+        a330FuelPlan?.alternatePlanningRemainingFuel ?? null,
+
+      afterHoldingFuel: null,
+
+      estimatedRampWeight:
+        a330FuelPlan?.estimatedRampWeight ?? null,
+
+      estimatedTakeoffWeight:
+        a330FuelPlan?.estimatedTakeoffWeight ?? null,
+
+      estimatedLandingWeight:
+        a330FuelPlan?.estimatedLandingWeight ?? null,
+
+      estimatedAlternateLandingWeight:
+        a330FuelPlan?.estimatedAlternateLandingWeight ?? null,
+
+      fuelPlanStatus:
+        a330FuelEvaluation?.status ??
+        'FUEL PLAN NOT AVAILABLE',
+
+      fuelPlanWarnings:
+        a330FuelEvaluation?.warnings ?? [],
+
+      simulated: true,
+      operationalUse: false
+    }
+  : null;
+const ofpDisplayData = generatedOFP ?? a330OFPData ?? {
+  aircraftCode: routeAircraftCode,
+  aircraftType: selectedAircraftType || null,
   flightNumber,
   registration: selectedRegistration,
   origin: departure,
@@ -496,6 +761,51 @@ afterHoldingFuel: isB787Preview
     )
   : (preliminaryFuelDistribution?.afterHoldingFuel ?? null),
 };
+// OPERDAT TRAINING — OFP STATUS MANAGEMENT
+
+const isOFPBusy =
+  savingOFP || pendingOFPSave;
+
+const isOFPStale =
+  Boolean(generatedOFP) &&
+  (
+    ofpInputsChanged ||
+    (
+      generatedOFPInputsRef.current !== null &&
+      currentOFPInputs !== generatedOFPInputsRef.current
+    )
+  );
+
+const canDownloadOFP =
+  Boolean(generatedOFP) &&
+  !isOFPBusy &&
+  !isOFPStale &&
+  !ofpSaveError;
+
+const ofpStatus = isOFPBusy
+  ? {
+      text: 'OFP GENERATED — SAVING DOCUMENT...',
+      color: '#2563eb'
+    }
+  : !generatedOFP
+    ? {
+        text: 'OFP PREVIEW — NOT YET GENERATED',
+        color: '#a66a00'
+      }
+    : ofpSaveError
+      ? {
+          text: 'OFP SAVE FAILED — GENERATE AGAIN',
+          color: '#dc2626'
+        }
+      : isOFPStale
+        ? {
+            text: 'OFP PARAMETERS MODIFIED — REGENERATE OFP',
+            color: '#a66a00'
+          }
+        : {
+            text: 'OFP GENERATED — SNAPSHOT SAVED',
+            color: '#167347'
+          };
 // OPERDAT TRAINING — NEW FLIGHT
 const startNewFlight = () => {
   // Clear generated OFP
@@ -523,19 +833,25 @@ generatedOFPInputsRef.current = null;
   setAlternateDistance('');
   setAlternateGroundSpeed('');
   setAlternateFuelFlow('');
-
+setAlternateFlightLevel('100');
+setAlternateAverageWind('0');
   // Holding configuration
   setAlternateHoldingTime('30');
   setAlternateHoldingAltitude('1500');
-
+setA330AdditionalHoldingTime('0');
   // Fuel configuration
   setTaxiFuel('');
   setExtraFuel('');
   setTankeringFuel('');
+  setEtopsFuel('');
+setBallastFuel('');
+setPolicyFuel('');
+setOfpSaveError("");
 };
   
 // OPERDAT TRAINING — GENERATE OFP
 const generateOFP = () => {
+
   const requiredFields = [
     ["Flight Number", flightNumber],
     ["Aircraft Registration", selectedRegistration],
@@ -545,10 +861,23 @@ const generateOFP = () => {
     ["Estimated Zero Fuel Weight", zfw],
     ["Cruise Flight Level", cruiseLevel],
     ["Average Wind Component", averageWind],
-   ...(routeAircraftCode === 'B789'
-  ? []
-  : [["Alternate Average Ground Speed", alternateGroundSpeed]]),
-    ["Alternate Holding Time", alternateHoldingTime],
+   ...(isA330
+  ? [
+      ["Alternate Flight Level", alternateFlightLevel],
+      ["Alternate Average Wind", alternateAverageWind],
+      ["Additional Holding Time", a330AdditionalHoldingTime]
+    ]
+  : [
+      ...(routeAircraftCode === 'B789'
+        ? []
+        : [
+            [
+              "Alternate Average Ground Speed",
+              alternateGroundSpeed
+            ]
+          ]),
+      ["Alternate Holding Time", alternateHoldingTime]
+    ]),
     ["Taxi / APU Fuel", taxiFuel],
     ["Extra Fuel", extraFuel],
     ["Tankering Fuel", tankeringFuel],
@@ -584,7 +913,72 @@ const generateOFP = () => {
     alert("INVALID FUEL VALUES\n\nFuel quantities must be zero or greater.");
     return;
   }
+// OPERDAT TRAINING — A330 OFP GENERATION
 
+if (isA330) {
+
+  if (savingOFP || pendingOFPSave) {
+    return;
+  }
+
+  if (
+    !selectedTrainingRoute ||
+    !selectedAlternateRoute ||
+    !a330FuelPlan ||
+    !a330OFPData
+  ) {
+    alert(
+      "A330 OFP CALCULATION INCOMPLETE\n\n" +
+      "Verify flight planning parameters, selected " +
+      "routes and performance table coverage."
+    );
+
+    return;
+  }
+
+  if (a330FuelEvaluation?.valid !== true) {
+    const errors =
+      a330FuelEvaluation?.errors ?? [];
+
+    alert(
+      "A330 FUEL PLAN INVALID\n\n" +
+      (
+        errors.length > 0
+          ? errors.join("\n")
+          : "Fuel plan validation failed."
+      ) +
+      "\n\nCorrect the flight planning parameters " +
+      "before generating the OFP."
+    );
+
+    return;
+  }
+
+  const ofpData = {
+    ...a330OFPData,
+
+    generatedAtUTC:
+      new Date().toISOString(),
+
+    validationStatus:
+      a330FuelEvaluation.status,
+
+    validationVersion: 1,
+
+    simulated: true,
+    operationalUse: false
+  };
+
+  generatedOFPInputsRef.current =
+    currentOFPInputs;
+
+  setOfpSaveError("");
+  setOfpInputsChanged(false);
+  setPendingOFPSave(true);
+  setGeneratedOFP(ofpData);
+
+  return;
+}
     const isB787 = routeAircraftCode === 'B789';
 
   const calculationsReady = isB787
@@ -618,7 +1012,9 @@ const generateOFP = () => {
     : null;
 
   const ofpData = {
-    generatedAtUTC,
+  generatedAtUTC,
+  aircraftCode: routeAircraftCode,
+  aircraftType: selectedAircraftType || null,
 
     flightNumber,
     registration: selectedRegistration,
@@ -1335,7 +1731,94 @@ readOnly
   />
 </div>
 {/* ALTERNATE FLIGHT PARAMETERS */}
+{isA330 && (
+  <div
+    style={{
+      display: 'grid',
+      gridTemplateColumns:
+        'repeat(auto-fit, minmax(190px, 1fr))',
+      gap: '16px',
+      marginBottom: '24px'
+    }}
+  >
+    <div>
+      <label
+        style={{
+          display: 'block',
+          marginBottom: '8px',
+          color: '#b9c4d3'
+        }}
+      >
+        Alternate Flight Level
+      </label>
 
+      <select
+        value={alternateFlightLevel}
+        onChange={e =>
+          setAlternateFlightLevel(e.target.value)
+        }
+        style={{
+          width: '100%',
+          padding: '12px',
+          borderRadius: '8px',
+          background: '#17243a',
+          color: '#ffffff',
+          border: '1px solid #43536b'
+        }}
+      >
+        {[100, 120, 140, 160, 180, 200,
+          230, 270, 310, 350, 390].map(fl => (
+          <option key={fl} value={fl}>
+            FL{fl}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    <div>
+      <label
+        style={{
+          display: 'block',
+          marginBottom: '8px',
+          color: '#b9c4d3'
+        }}
+      >
+        Alternate Average Wind Component (kt)
+      </label>
+
+      <input
+        type="number"
+        min="-150"
+        max="150"
+        step="5"
+        value={alternateAverageWind}
+        onChange={e =>
+          setAlternateAverageWind(e.target.value)
+        }
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          padding: '12px',
+          borderRadius: '8px',
+          background: '#17243a',
+          color: '#ffffff',
+          border: '1px solid #43536b'
+        }}
+      />
+
+      <div
+        style={{
+          fontSize: '12px',
+          color: '#8ca9d8',
+          marginTop: '6px'
+        }}
+      >
+        Positive = Tailwind / Negative = Headwind
+      </div>
+    </div>
+  </div>
+)}
+{!isA330 && (
 <div
   style={{
     display: 'grid',
@@ -1406,9 +1889,102 @@ readOnly
     </div>
   ))}
 </div>
-
+)}
 {/* ALTERNATE HOLDING CONFIGURATION */}
+{isA330 && (
+  <div
+    style={{
+      display: 'grid',
+      gridTemplateColumns:
+        'repeat(auto-fit, minmax(190px, 1fr))',
+      gap: '16px',
+      marginBottom: '24px'
+    }}
+  >
+    <div>
+      <label
+        style={{
+          display: 'block',
+          marginBottom: '8px',
+          color: '#b9c4d3'
+        }}
+      >
+        Final Reserve Time
+      </label>
 
+      <input
+        type="text"
+        value="30 minutes — 1500 ft"
+        readOnly
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          padding: '12px',
+          borderRadius: '8px',
+          background: '#17243a',
+          color: '#ffffff',
+          border: '1px solid #43536b'
+        }}
+      />
+
+      <div
+        style={{
+          fontSize: '12px',
+          color: '#8ca9d8',
+          marginTop: '6px'
+        }}
+      >
+        Automatically calculated — Final Reserve Fuel
+      </div>
+    </div>
+
+    <div>
+      <label
+        style={{
+          display: 'block',
+          marginBottom: '8px',
+          color: '#b9c4d3'
+        }}
+      >
+        Additional Holding Time (min)
+      </label>
+
+      <select
+        value={a330AdditionalHoldingTime}
+        onChange={e =>
+          setA330AdditionalHoldingTime(e.target.value)
+        }
+        style={{
+          width: '100%',
+          padding: '12px',
+          borderRadius: '8px',
+          background: '#17243a',
+          color: '#ffffff',
+          border: '1px solid #43536b'
+        }}
+      >
+        {[0, 5, 10, 15, 20, 30, 45, 60].map(minutes => (
+          <option key={minutes} value={minutes}>
+            {minutes === 0
+              ? 'No Additional Holding'
+              : `${minutes} minutes`}
+          </option>
+        ))}
+      </select>
+
+      <div
+        style={{
+          fontSize: '12px',
+          color: '#8ca9d8',
+          marginTop: '6px'
+        }}
+      >
+        Additional fuel — independent of Final Reserve
+      </div>
+    </div>
+  </div>
+)}
+{!isA330 && (
 <div
   style={{
     display: 'grid',
@@ -1452,7 +2028,7 @@ readOnly
     </select>
   </div>
 </div>
-
+)}
   {/* OPERDAT TRAINING — TAXI / APU FUEL */}
 
 <div>
@@ -1742,7 +2318,7 @@ readOnly
     marginTop: '20px'
   }}
 >
-{airDistanceResult && (
+{!isA330 && airDistanceResult && (
   <div
     style={{
       marginTop: '12px',
@@ -1867,7 +2443,7 @@ readOnly
 )}
 {/* ALTERNATE FUEL ESTIMATES */}
 
-{alternateFuelResult && (
+{!isA330 && alternateFuelResult && (
   <div
     style={{
       marginTop: '12px',
@@ -1942,14 +2518,108 @@ readOnly
    </div>
 
 )}
+{isA330 && a330FuelPlan && (
+  <div
+    style={{
+      gridColumn: '1 / -1',
+      marginTop: '12px',
+      marginBottom: '24px',
+      padding: '20px',
+      borderRadius: '10px',
+      background: 'rgba(21,101,255,0.10)',
+      border: '1px solid rgba(21,101,255,0.35)'
+    }}
+  >
+    <h3 style={{ marginTop: 0 }}>
+      A330-202 Flight Estimates — M.80 / LRC
+    </h3>
 
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns:
+          'repeat(auto-fit, minmax(160px, 1fr))',
+        gap: '20px'
+      }}
+    >
+      {[
+        ['Ground Distance',
+          a330FuelPlan.groundDistance, 'NM'],
+
+        ['Average Wind',
+          a330FuelPlan.averageWind, 'kt'],
+
+        ['Estimated Air Distance',
+          a330FuelPlan.airDistance, 'NM'],
+
+        ['Estimated Trip Time',
+          a330FuelPlan.estimatedTripTimeMinutes, 'min'],
+
+        ['Estimated Trip Fuel',
+          a330FuelPlan.tripFuel, 'kg'],
+
+        ['Alternate Ground Distance',
+          a330FuelPlan.alternateGroundDistance, 'NM'],
+
+        ['Alternate Average Wind',
+          a330FuelPlan.alternateAverageWind, 'kt'],
+
+        ['Alternate Air Distance',
+          a330FuelPlan.alternateAirDistance, 'NM'],
+
+        ['Alternate Flight Time',
+          a330FuelPlan.alternateTimeMinutes, 'min'],
+
+        ['Alternate Fuel',
+          a330FuelPlan.alternateFuel, 'kg'],
+
+        ['Estimated Ramp Weight',
+          a330FuelPlan.estimatedRampWeight, 'kg'],
+
+        ['Estimated Takeoff Weight',
+          a330FuelPlan.estimatedTakeoffWeight, 'kg'],
+
+        ['Estimated Landing Weight',
+          a330FuelPlan.estimatedLandingWeight, 'kg'],
+
+        ['Estimated Alternate Landing Weight',
+          a330FuelPlan.estimatedAlternateLandingWeight, 'kg']
+
+      ].map(([label, value, unit]) => (
+        <div key={label}>
+          <div style={{ color: '#b9c4d3' }}>
+            {label}
+          </div>
+
+          <strong>
+            {Number.isFinite(value)
+              ? `${value.toLocaleString()} ${unit}`
+              : '—'}
+          </strong>
+        </div>
+      ))}
+    </div>
+
+    <p
+      style={{
+        marginBottom: 0,
+        marginTop: '20px',
+        fontSize: '12px',
+        color: '#8ca9d8'
+      }}
+    >
+      A330-202 CF6-80E1A4 — Simulated training
+      performance model. Not for operational use.
+    </p>
+  </div>
+)}
 {/* END FIRST ROW */}
 </div>
 
 {/* OPERDAT TRAINING — DISPATCH FUEL SUMMARY */}
 {/* LRC AIR DISTANCE RANGE WARNING */}
 
-{airDistanceResult &&
+{!isA330 && airDistanceResult &&
   (airDistanceResult.airDistance < 200 ||
     airDistanceResult.airDistance > 5000) && (
     <div
@@ -1977,7 +2647,7 @@ readOnly
 )}
 {/* LRC PERFORMANCE RANGE WARNING */}
 
-{cruiseLevel !== '' &&
+{!isA330 && cruiseLevel !== '' &&
   (Number(cruiseLevel) < 290 ||
     Number(cruiseLevel) > 370) && (
     <div
@@ -2003,6 +2673,131 @@ readOnly
       </div>
     </div>
 )}
+{isA330 && (
+  <div
+    role="status"
+    style={{
+      padding: '16px',
+      marginBottom: '20px',
+      borderRadius: '8px',
+      background: a330FuelEvaluation?.valid
+        ? 'rgba(22,163,74,0.10)'
+        : 'rgba(245,158,11,0.10)',
+      border: `1px solid ${
+        a330FuelEvaluation?.valid
+          ? '#22c55e'
+          : '#f59e0b'
+      }`,
+      color: a330FuelEvaluation?.valid
+        ? '#86efac'
+        : '#fbbf24'
+    }}
+  >
+    <strong>
+      {a330FuelEvaluation?.status ??
+        'FUEL PLAN NOT AVAILABLE'}
+    </strong>
+
+    {a330FuelEvaluation?.errors?.map(error => (
+      <div key={error} style={{ marginTop: '6px' }}>
+        {error}
+      </div>
+    ))}
+
+    {a330FuelEvaluation?.warnings?.map(warning => (
+      <div
+        key={warning}
+        style={{
+          marginTop: '6px',
+          color: '#fbbf24'
+        }}
+      >
+        {warning}
+      </div>
+    ))}
+  </div>
+)}
+{isA330 ? (
+  <FuelPlanningSummary
+    aircraftCode="A332"
+
+    tripFuel={
+      a330FuelPlan?.tripFuel ?? null
+    }
+
+    tripTimeMinutes={
+      a330FuelPlan?.estimatedTripTimeMinutes ?? null
+    }
+
+    contingencyFuel={
+      a330FuelPlan?.contingencyFuel ?? null
+    }
+
+    alternateFuel={
+      a330FuelPlan?.alternateFuel ?? null
+    }
+
+    alternateTimeMinutes={
+      a330FuelPlan?.alternateTimeMinutes ?? null
+    }
+
+    finalReserveFuel={
+      a330FuelPlan?.finalReserveFuel ?? null
+    }
+
+    finalReserveTimeMinutes={
+      a330FuelPlan
+        ? A330_TRAINING_REFERENCE.finalReserveTimeMinutes
+        : null
+    }
+
+    holdingFuel={
+      a330FuelPlan?.holdingFuel ?? null
+    }
+
+    holdingTimeMinutes={
+      a330FuelPlan
+        ? Number(a330AdditionalHoldingTime)
+        : null
+    }
+
+    taxiFuel={
+      a330FuelPlan?.taxiFuel ?? null
+    }
+
+    extraFuel={
+      a330FuelPlan?.extraFuel ?? null
+    }
+
+    tankeringFuel={
+      a330FuelPlan?.tankeringFuel ?? null
+    }
+
+    etopsFuel={
+      a330FuelPlan?.etopsFuel ?? null
+    }
+
+    ballastFuel={
+      a330FuelPlan?.ballastFuel ?? null
+    }
+
+    policyFuel={
+      a330FuelPlan?.policyFuel ?? null
+    }
+
+    requiredFuel={
+      a330FuelPlan?.requiredFuel ?? null
+    }
+
+    totalFuel={
+      a330FuelPlan?.totalFuel ?? null
+    }
+
+    takeoffFuel={
+      a330FuelPlan?.takeoffFuel ?? null
+    }
+  />
+) : (
 <FuelPlanningSummary
   aircraftCode={routeAircraftCode}
   tripFuel={
@@ -2090,6 +2885,7 @@ takeoffFuel={
     : (preliminaryFuelDistribution?.takeoffFuel ?? null)
 }
 />
+)}
 
 {/* OPERDAT TRAINING — ROUTE DETAILS */}
 {selectedTrainingRoute && (
@@ -2116,12 +2912,10 @@ takeoffFuel={
     marginBottom: '10px',
     fontSize: '13px',
     fontWeight: 'bold',
-    color: generatedOFP ? '#167347' : '#a66a00',
+    color: ofpStatus.color
   }}
 >
-  {generatedOFP
-    ? 'OFP GENERATED — SNAPSHOT SAVED'
-    : 'OFP PREVIEW — NOT YET GENERATED'}
+  {ofpStatus.text}
 </div>
 </div>
 {/* OPERDAT TRAINING — GENERATE OFP */}
@@ -2159,7 +2953,7 @@ backgroundColor: savingOFP || pendingOFPSave
   <button
     type="button"
     onClick={generateOFPPDF}
-    disabled={!generatedOFP}
+disabled={!canDownloadOFP}
     style={{
       padding: '14px 24px',
       background: '#1565ff',
@@ -2168,9 +2962,10 @@ backgroundColor: savingOFP || pendingOFPSave
       borderRadius: '8px',
       fontSize: '14px',
       fontWeight: 'bold',
-      opacity: generatedOFP ? 1 : 0.5,
-cursor: generatedOFP ? 'pointer' : 'not-allowed',
-      cursor: 'pointer'
+      opacity: canDownloadOFP ? 1 : 0.5,
+cursor: canDownloadOFP
+  ? 'pointer'
+  : 'not-allowed'
     }}
   >
     Generate OFP PDF

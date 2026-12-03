@@ -905,10 +905,38 @@ aircraft: "B789",
 
   trainingOnly: true
 },
+{
+  id: "SAEZ-SBGR-01",
+  from: "SAEZ",
+  to: "SBGR",
+  aircraft: "A332",
+
+  waypoints: [
+    "SAEZ",
+    "SBGR"
+  ],
+
+  distanceNM: 950,
+
+  complete: false,
+  navigationVerified: false,
+  testEnabled: true,
+
+  referenceCruiseLevel: 370,
+
+  routeText:
+    "SAEZ DCT SBGR — SIMULATED TRAINING ROUTE",
+
+  source:
+    "OPERDAT Training - A330-202 Flight Planning reference scenario",
+
+  trainingOnly: true
+},
 ];
 // OPERDAT TRAINING — AIRCRAFT ROUTE GROUPS
 
 function isRouteAvailableForAircraft(route, aircraft) {
+
   const selectedType = String(aircraft || 'B738')
     .trim()
     .toUpperCase();
@@ -917,14 +945,35 @@ function isRouteAvailableForAircraft(route, aircraft) {
     .trim()
     .toUpperCase();
 
-  // B737-800 and A320 share the same training routes.
-  if (selectedType === 'B738' || selectedType === 'A320') {
-    return routeType === 'B738' || routeType === 'A320';
+  // B737-800 and A320 share training routes.
+
+  if (
+    selectedType === 'B738' ||
+    selectedType === 'A320'
+  ) {
+    return routeType === 'B738' ||
+           routeType === 'A320';
   }
 
-  // B787-9 has its own route library.
+  // B787-9 independent route library.
+
   if (selectedType === 'B789') {
     return routeType === 'B789';
+  }
+
+  // A330-202 route library.
+
+  if (selectedType === 'A332') {
+
+    return routeType === 'A332' ||
+
+      (
+        route.from === 'SBGR' &&
+        (
+          route.to === 'SBKP' ||
+          route.to === 'SBGL'
+        )
+      );
   }
 
   return false;

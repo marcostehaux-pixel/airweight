@@ -2,6 +2,20 @@ import React from "react";
 
 export default function TrainingOFP({
   generatedAtUTC = null,
+  aircraftCode = null,
+aircraftType = null,
+alternateFlightLevel = null,
+alternateAverageWind = null,
+alternateAirDistance = null,
+finalReserveFuel = null,
+finalReserveTimeMinutes = null,
+estimatedRampWeight = null,
+estimatedTakeoffWeight = null,
+estimatedLandingWeight = null,
+estimatedAlternateLandingWeight = null,
+alternatePlanningRemainingFuel = null,
+fuelPlanStatus = null,
+fuelPlanWarnings = [],
   routeText = "ROUTE NOT ASSIGNED",
   flightNumber = "—",
   registration = "—",
@@ -36,6 +50,7 @@ ballastFuel = 0,
 policyFuel = 0,
 estimatedTimeHours = null
 }) {
+  const isA330 = aircraftCode === 'A332';
   const nowUTC = generatedAtUTC
   ? new Date(generatedAtUTC)
   : new Date();
@@ -190,6 +205,30 @@ estimatedTimeHours = null
       ? `${Number(alternateDistance).toLocaleString()} NM`
       : "—"}
   </div>
+  {isA330 && (
+  <>
+    <div>
+      <strong>ALTERNATE FLIGHT LEVEL:</strong>{" "}
+      {alternateFlightLevel != null
+        ? `FL${alternateFlightLevel}`
+        : "—"}
+    </div>
+
+    <div>
+      <strong>ALTERNATE AVG WIND:</strong>{" "}
+      {alternateAverageWind != null
+        ? `${alternateAverageWind} KT`
+        : "—"}
+    </div>
+
+    <div>
+      <strong>ALTERNATE AIR DISTANCE:</strong>{" "}
+      {alternateAirDistance != null
+        ? `${alternateAirDistance} NM`
+        : "—"}
+    </div>
+  </>
+)}
 </div>
       </div>
 
@@ -211,8 +250,18 @@ estimatedTimeHours = null
          {[
   ["TRIP FUEL", tripFuel],
   ["CONTINGENCY FUEL", contingencyFuel],
-  ["ALTERNATE FUEL", alternateFuel],
-  ["HOLDING FUEL", holdingFuel],
+ ["ALTERNATE FUEL", alternateFuel],
+
+...(isA330
+  ? [["FINAL RESERVE FUEL", finalReserveFuel]]
+  : []),
+
+[
+  isA330
+    ? "ADDITIONAL HOLDING FUEL"
+    : "HOLDING FUEL",
+  holdingFuel
+],
   ["TAXI / APU FUEL", taxiFuel],
   ["EXTRA FUEL", extraFuel],
   ["TANKERING FUEL", tankeringFuel],
@@ -267,6 +316,12 @@ estimatedTimeHours = null
       : "—"})`,
     alternateFuel
   ],
+  ...(isA330
+  ? [[
+      `FINAL RESERVE (${finalReserveTimeMinutes ?? "—"} MIN)`,
+      finalReserveFuel
+    ]]
+  : []),
   [
   `HOLD ALTN (${holdingTimeMinutes != null
     ? `${holdingTimeMinutes} MIN`
@@ -331,7 +386,15 @@ estimatedTimeHours = null
   {[
     ["AT DESTINATION", destinationRemainingFuel],
     ["AT ALTERNATE", alternateRemainingFuel],
-    ["AFTER ALTERNATE HOLDING", afterHoldingFuel],
+    ...(isA330
+  ? [[
+      "ALTN PLANNING REMAINING FUEL",
+      alternatePlanningRemainingFuel
+    ]]
+  : [[
+      "AFTER ALTERNATE HOLDING",
+      afterHoldingFuel
+    ]]),
   ].map(([label, value]) => (
     <div
       key={label}
@@ -417,6 +480,23 @@ lineHeight: "1.5",
       ).padStart(2, "0")} min`
     : "—"}
 </div>
+{isA330 && (
+  <>
+    {[
+      ["EST. RAMP WEIGHT", estimatedRampWeight],
+      ["EST. TOW", estimatedTakeoffWeight],
+      ["EST. LDW", estimatedLandingWeight],
+      ["EST. ALTN LDW", estimatedAlternateLandingWeight]
+    ].map(([label, value]) => (
+      <div key={label}>
+        <strong>{label}:</strong>{" "}
+        {Number.isFinite(value)
+          ? `${value.toLocaleString("en-US")} KG`
+          : "—"}
+      </div>
+    ))}
+  </>
+)}
         </div>
       </div>
 
@@ -441,10 +521,66 @@ lineHeight: "1.5",
 color: "#344054",
           }}
         >
-          <div>Aircraft: B737-800 — Training configuration</div>
-          <div>Fuel and performance figures: Simulated estimates</div>
-          <div>Holding reference: 1500 FT pressure altitude</div>
-          <div>Holding time: As selected in the exercise</div>
+          <div>
+  Aircraft: {aircraftType || "Training aircraft"}
+  {" — Training configuration"}
+</div>
+
+<div>
+  Fuel and performance figures: Simulated estimates
+</div>
+
+{isA330 ? (
+  <>
+    <div>
+      Engine reference: CF6-80E1A4
+    </div>
+
+    <div>
+      Cruise performance: Mach 0.80
+    </div>
+
+    <div>
+      Alternate performance: LRC
+    </div>
+
+    <div>
+      Final Reserve: 30 minutes at 1500 FT
+    </div>
+
+    <div>
+      Additional holding: As selected in the exercise
+    </div>
+
+    <div>
+      ALTN planning assumes contingency and additional
+      holding fuel consumed before diversion.
+    </div>
+
+    <div>
+      Fuel Plan Status: {fuelPlanStatus ?? "NOT AVAILABLE"}
+    </div>
+
+    {fuelPlanWarnings.map((warning, index) => (
+      <div
+        key={index}
+        style={{ color: "#a66a00" }}
+      >
+        ADVISORY: {warning}
+      </div>
+    ))}
+  </>
+) : (
+  <>
+    <div>
+      Holding reference: 1500 FT pressure altitude
+    </div>
+
+    <div>
+      Holding time: As selected in the exercise
+    </div>
+  </>
+)}
           <div>
             Navigation data: Training route catalog
           </div>

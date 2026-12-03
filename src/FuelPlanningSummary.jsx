@@ -18,6 +18,7 @@ export default function FuelPlanningSummary({
     holdingFuel = null,
   holdingTimeMinutes = null,
   finalReserveFuel = null,
+  finalReserveTimeMinutes = null,
   taxiFuel = null,
   extraFuel = null,
   tankeringFuel = null,
@@ -64,7 +65,9 @@ export default function FuelPlanningSummary({
   if (item === 'ALTN') {
     return formatTime(alternateTimeMinutes);
   }
-
+if (item === 'FINAL RESERVE') {
+  return formatTime(finalReserveTimeMinutes);
+}
   if (item === 'HOLD ALTN') {
     return formatTime(holdingTimeMinutes);
   }
@@ -238,7 +241,24 @@ export default function FuelPlanningSummary({
           lineHeight: '1.6'
         }}
       >
-               {aircraftCode === 'B789' ? (
+               {aircraftCode === 'A332' ? (
+  <>
+    * A330-202 CF6-80E1A4 simulated training values.
+    TRIP fuel is calculated using Mach 0.80
+    performance tables, air distance, cruise level
+    and estimated landing weight.
+    ENRTE RSV is the greater of 5% of TRIP fuel
+    or 5 minutes of holding fuel.
+    ALTN fuel is calculated using LRC performance
+    tables.
+    FINAL RESERVE represents 30 minutes of holding
+    at 1500 ft.
+    HOLD ALTN represents additional holding fuel,
+    independent of Final Reserve.
+    Calculations are intended exclusively for
+    training and are not approved for operational use.
+  </>
+) : aircraftCode === 'B789' ? (
           <>
             * B787-9 simulated training values.
             TRIP fuel and time are estimated using
