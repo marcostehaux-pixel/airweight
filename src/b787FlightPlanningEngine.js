@@ -11,6 +11,7 @@
  * NOT FOR OPERATIONAL USE.
  */
 
+import { findTrainingRoute } from './trainingRoutes';
 export const B787_TRAINING_REFERENCE = {
   aircraftType: 'B787-9',
   departure: 'SKBO',
@@ -52,14 +53,22 @@ export function calculateB787TripFuel({
 }) {
   const reference = B787_TRAINING_REFERENCE;
 
-  if (
-    String(departure || '').trim().toUpperCase() !==
-      reference.departure ||
-    String(destination || '').trim().toUpperCase() !==
-      reference.destination
-  ) {
-    return null;
-  }
+   const origin = String(departure || '').trim().toUpperCase();
+  const arrival = String(destination || '').trim().toUpperCase();
+
+  const supportedRoute =
+    (origin === 'SKBO' && arrival === 'KMIA') ||
+    (origin === 'MDPC' && arrival === 'LEMD');
+
+  if (!supportedRoute) return null;
+
+  const selectedRoute = findTrainingRoute(
+    origin,
+    arrival,
+    'B789'
+  );
+
+  if (!selectedRoute) return null;
 
   const wind = Number(averageWind);
   const ezfw = Number(zeroFuelWeight);
@@ -90,7 +99,11 @@ export function calculateB787TripFuel({
 
  // OPERDAT TRAINING — B787-9
 // SKBO-KMIA provisional ground route distance
-const groundDistanceNm = 1330;
+const groundDistanceNm = selectedRoute.distanceNM;
+
+// Calibración original: 15000 kg para 1330 NM.
+// Escalado provisional para los nuevos ejercicios.
+const distanceFactor = groundDistanceNm / 1330;
 
 const referenceTimeHours =
   groundDistanceNm / referenceTAS;
@@ -116,8 +129,9 @@ const windFactor =
   const levelFactor =
     1 + (levelDifference / 20) * 0.012;
 
-  const tripFuel = Math.round(
+    const tripFuel = Math.round(
     reference.referenceTripFuelKg *
+    distanceFactor *
     windFactor *
     weightFactor *
     levelFactor
@@ -176,12 +190,33 @@ policyFuelKg = 0
 }) {
   const reference = B787_TRAINING_REFERENCE;
 
-  if (
-    String(alternate || '').trim().toUpperCase() !==
-    reference.alternate
-  ) {
-    return null;
-  }
+    const origin = String(departure || '').trim().toUpperCase();
+  const arrival = String(destination || '').trim().toUpperCase();
+  const alternateAirport = String(alternate || '')
+    .trim()
+    .toUpperCase();
+
+  const supportedScenario =
+    (
+      origin === 'SKBO' &&
+      arrival === 'KMIA' &&
+      alternateAirport === 'KFLL'
+    ) ||
+    (
+      origin === 'MDPC' &&
+      arrival === 'LEMD' &&
+      alternateAirport === 'LEVD'
+    );
+
+  if (!supportedScenario) return null;
+
+  const selectedAlternateRoute = findTrainingRoute(
+    arrival,
+    alternateAirport,
+    'B789'
+  );
+
+  if (!selectedAlternateRoute) return null;
 
   const trip = calculateB787TripFuel({
     departure,
@@ -200,7 +235,25 @@ policyFuelKg = 0
   );
 
   // Provisional educational assumptions.
-  const alternateFuel = reference.alternateFuelKg;
+  const alternateDistance =
+    selectedAlternateRoute.distanceNM;
+
+  // Modelo provisional de entrenamiento.
+  // Conserva 1800 kg / 15 min para KMIA-KFLL.
+  // Para Madrid se ajusta por la diferencia de distancia.
+  const additionalAlternateDistance =
+    alternateDistance - 30;
+
+  const alternateFuel = Math.round(
+    reference.alternateFuelKg +
+    additionalAlternateDistance *
+    (reference.referenceTripFuelKg / 1330)
+  );
+
+    const alternateTimeMinutes = Math.round(
+    15 + (additionalAlternateDistance / 480) * 60
+  );
+
   const finalReserveFuel = reference.finalReserveFuelKg;
   const taxiFuel = Number(taxiFuelKg);
 if (
@@ -266,9 +319,11 @@ const takeoffFuel = blockFuel - taxiFuel;
     destinationRemainingFuel - alternateFuel;
 
   return {
-    departure: reference.departure,
-    destination: reference.destination,
-    alternate: reference.alternate,
+        departure: origin,
+    destination: arrival,
+    alternate: alternateAirport,
+    groundDistance: trip.groundDistance,
+    alternateDistance,
 
     averageWind: Number(averageWind),
     zeroFuelWeight: Number(zeroFuelWeight),
@@ -281,7 +336,7 @@ const takeoffFuel = blockFuel - taxiFuel;
    tripFuel,
 contingencyFuel,
 alternateFuel,
-alternateTimeMinutes: 15,
+alternateTimeMinutes,
 finalReserveFuel,
 holdingFuel,
 taxiFuel,

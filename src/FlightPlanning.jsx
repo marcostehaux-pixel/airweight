@@ -676,11 +676,11 @@ const ofpDisplayData = generatedOFP ?? a330OFPData ?? {
   averageWind: averageWind === '' ? null : Number(averageWind),
 
  groundDistance: isB787Preview
-  ? 1330
+  ? (selectedTrainingRoute?.distanceNM ?? null)
   : (airDistanceResult?.groundDistance ?? null),
 
 alternateDistance: isB787Preview
-  ? 30
+  ? (selectedAlternateRoute?.distanceNM ?? null)
   : (alternateFuelResult?.alternateDistance ?? null),
 
 airDistance: isB787Preview
@@ -710,7 +710,11 @@ contingencyFuel: isB787Preview
 alternateFuel: isB787Preview
   ? (b787Preview?.alternateFuel ?? null)
   : (alternateFuelResult?.alternateFuel ?? null),
+finalReserveFuel: isB787Preview
+  ? (b787Preview?.finalReserveFuel ?? null)
+  : null,
 
+finalReserveTimeMinutes: null,
 holdingFuel: isB787Preview
   ? (b787Preview?.holdingFuel ?? null)
   : (preliminaryHoldingResult?.holdingFuel ?? null),
@@ -1030,12 +1034,12 @@ if (isA330) {
 
     groundDistance:
   isB787
-    ? 1330
+    ? (selectedTrainingRoute?.distanceNM ?? null)
     : (airDistanceResult?.groundDistance ?? null),
 
 alternateDistance:
   isB787
-    ? 30
+    ? (selectedAlternateRoute?.distanceNM ?? null)
     : (alternateFuelResult?.alternateDistance ?? null),
 
 airDistance:
@@ -1076,9 +1080,18 @@ alternateTimeMinutes:
       b787OFP
         ? b787OFP.holdingFuel
         : (preliminaryHoldingResult?.holdingFuel ?? null),
-      holdingTimeMinutes: preliminaryHoldingResult
-  ? Number(alternateHoldingTime)
+     holdingTimeMinutes:
+  (isB787 ? b787OFP : preliminaryHoldingResult) &&
+  alternateHoldingTime !== '' &&
+  Number.isFinite(Number(alternateHoldingTime))
+    ? Number(alternateHoldingTime)
+    : null,
+
+finalReserveFuel: isB787
+  ? (b787OFP?.finalReserveFuel ?? null)
   : null,
+
+finalReserveTimeMinutes: null,
     taxiFuel:
       taxiFuel === '' ? null : Number(taxiFuel),
     extraFuel:

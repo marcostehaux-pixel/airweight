@@ -932,52 +932,140 @@ aircraft: "B789",
 
   trainingOnly: true
 },
+{
+  id: "MDPC-LEMD-01",
+  from: "MDPC",
+  to: "LEMD",
+  aircraft: "A332",
+
+  waypoints: [
+    "MDPC",
+    "CHUMA",
+    "KEEKA",
+    "FIVZE",
+    "29N050W",
+    "31N040W",
+    "33N030W",
+    "3530N02000W",
+    "LUTAK",
+    "OGERO",
+    "ROLDO",
+    "RUKER",
+    "TLD",
+    "LEMD"
+  ],
+
+  // Distancia simulada provisional para entrenamiento.
+  // Pendiente de verificar la distancia completa del recorrido IFR.
+  distanceNM: 3700,
+  distanceProvisional: true,
+
+  complete: false,
+  navigationVerified: false,
+  testEnabled: true,
+
+  referenceCruiseLevel: 350,
+  referenceStepClimbLevel: 390,
+
+  routeText:
+    "MDPC CHUMA Y315 KEEKA M597 FIVZE DCT 29N050W 31N040W 33N030W 3530N02000W DCT LUTAK DCT OGERO Z409 ROLDO DCT RUKER Z409 TLD LEMD",
+
+  source:
+    "NextSimFlight MDPC/LEMD - Simulation route - OPERDAT provisional training distance 3700 NM",
+
+  trainingOnly: true
+},
+{
+  id: "KMIA-KMCO-01",
+  from: "KMIA",
+  to: "KMCO",
+  aircraft: "A332",
+
+  waypoints: [
+    "KMIA",
+    "KMCO"
+  ],
+
+  // Distancia provisional para el escenario de entrenamiento.
+  distanceNM: 173,
+  distanceProvisional: true,
+
+  complete: false,
+  navigationVerified: false,
+  testEnabled: true,
+
+  referenceCruiseLevel: 180,
+
+  routeText:
+    "KMIA DCT KMCO — SIMULATED ALTERNATE ROUTE",
+
+  source:
+    "OPERDAT Training - Miami/Orlando - provisional simulated route",
+
+  trainingOnly: true
+},
 ];
 // OPERDAT TRAINING — AIRCRAFT ROUTE GROUPS
 
 function isRouteAvailableForAircraft(route, aircraft) {
-
-  const selectedType = String(aircraft || 'B738')
+  const selectedType = String(aircraft || "B738")
     .trim()
     .toUpperCase();
 
-  const routeType = String(route.aircraft || '')
+  const routeType = String(route.aircraft || "")
     .trim()
     .toUpperCase();
 
-  // B737-800 and A320 share training routes.
-
+  // Rutas compartidas por B737-800 y A320.
   if (
-    selectedType === 'B738' ||
-    selectedType === 'A320'
+    selectedType === "B738" ||
+    selectedType === "A320"
   ) {
-    return routeType === 'B738' ||
-           routeType === 'A320';
+    return (
+      routeType === "B738" ||
+      routeType === "A320"
+    );
   }
 
-  // B787-9 independent route library.
+  // Rutas compartidas por A330-202 y B787-9.
+  if (
+    selectedType === "A332" ||
+    selectedType === "B789"
+  ) {
+    const sharedRouteIds = [
+      "MDPC-LEMD-01",
+      "SKBO-KMIA-01",
+      "KMIA-KFLL-01",
+      "LEMD-LEVD-01"
+    ];
 
-  if (selectedType === 'B789') {
-    return routeType === 'B789';
+    if (sharedRouteIds.includes(route.id)) {
+      return true;
+    }
   }
 
-  // A330-202 route library.
+  // Rutas propias del B787-9.
+  if (selectedType === "B789") {
+    return routeType === "B789";
+  }
 
-  if (selectedType === 'A332') {
-
-    return routeType === 'A332' ||
-
+  // Rutas propias del A330-202 y conexiones desde São Paulo.
+  if (selectedType === "A332") {
+    return (
+      routeType === "A332" ||
       (
-        route.from === 'SBGR' &&
+        route.from === "SBGR" &&
         (
-          route.to === 'SBKP' ||
-          route.to === 'SBGL'
+          route.to === "SBKP" ||
+          route.to === "SBGL"
         )
-      );
+      )
+    );
   }
 
   return false;
-}
+};
+
 
 export function findTrainingRoute(from, to, aircraft) {
   return trainingRoutes.find(route =>

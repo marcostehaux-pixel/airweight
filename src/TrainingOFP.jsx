@@ -252,7 +252,7 @@ estimatedTimeHours = null
   ["CONTINGENCY FUEL", contingencyFuel],
  ["ALTERNATE FUEL", alternateFuel],
 
-...(isA330
+...(finalReserveFuel != null
   ? [["FINAL RESERVE FUEL", finalReserveFuel]]
   : []),
 
@@ -316,12 +316,14 @@ estimatedTimeHours = null
       : "—"})`,
     alternateFuel
   ],
-  ...(isA330
-  ? [[
-      `FINAL RESERVE (${finalReserveTimeMinutes ?? "—"} MIN)`,
-      finalReserveFuel
-    ]]
-  : []),
+   ...(finalReserveFuel != null
+    ? [[
+        finalReserveTimeMinutes != null
+          ? `FINAL RESERVE (${finalReserveTimeMinutes} MIN)`
+          : "FINAL RESERVE",
+        finalReserveFuel
+      ]]
+    : []),
   [
   `HOLD ALTN (${holdingTimeMinutes != null
     ? `${holdingTimeMinutes} MIN`
