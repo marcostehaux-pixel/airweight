@@ -2793,8 +2793,11 @@ export function evaluateA330FuelPlan(fuelPlan) {
   ) {
 
     warnings.push(
-      'ALTERNATE ALTITUDE DATA NOT AVAILABLE'
-    );
+  Number.isFinite(fuelPlan.estimatedLandingWeight) &&
+  fuelPlan.estimatedLandingWeight < 160000
+    ? 'ALTERNATE ALTITUDE NOT VERIFIED: WEIGHT BELOW TABLE RANGE (160000 KG)'
+    : 'ALTERNATE ALTITUDE DATA NOT AVAILABLE'
+);
   }
 
   // ---------------------------------------------

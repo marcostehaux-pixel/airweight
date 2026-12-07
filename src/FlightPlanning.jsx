@@ -29,6 +29,8 @@ import {
   A330_TRAINING_REFERENCE,
   calculateA330FuelPlan,
   calculateA330HoldingFuel,
+  calculateA330AlternateAirDistance,
+  calculateA330AlternateFuel,
   evaluateA330FuelPlan
 } from './a330FlightPlanningEngine.js';
 export default function FlightPlanning({
@@ -266,6 +268,59 @@ const selectedAlternateRoute = findTrainingRoute(
   alternate,
   routeAircraftCode
 );
+// Niveles cubiertos por las tablas de alternativo.
+// Se verifica la cobertura con el peso de referencia;
+// el plan completo sigue validando los pesos reales.
+const a330AvailableAlternateLevels =
+  isA330 &&
+  selectedAlternateRoute &&
+  alternateAverageWind !== '' &&
+  Number.isFinite(Number(alternateAverageWind))
+    ? [100, 120, 140, 160, 180, 200,
+       230, 270, 310, 350, 390].filter(fl => {
+        const airDistance =
+          calculateA330AlternateAirDistance({
+            groundDistanceNm:
+              selectedAlternateRoute.distanceNM,
+            averageWind: Number(alternateAverageWind),
+            alternateFlightLevel: fl
+          });
+
+        if (!Number.isFinite(airDistance)) return false;
+
+        return Boolean(
+          calculateA330AlternateFuel({
+            airDistance,
+            cruiseLevel: fl,
+            estimatedLandingWeight:
+              A330_TRAINING_REFERENCE
+                .referenceLandingWeightKg
+          })
+        );
+      })
+    : [];
+
+const a330AlternateLevelsKey =
+  a330AvailableAlternateLevels.join(',');
+
+// Si cambia la ruta o el viento y el nivel deja de
+// estar cubierto, solicitar una nueva selección.
+React.useEffect(() => {
+  if (!isA330 || alternateFlightLevel === '') return;
+
+  const supportedLevels = a330AlternateLevelsKey
+    .split(',')
+    .filter(Boolean)
+    .map(Number);
+
+  if (!supportedLevels.includes(Number(alternateFlightLevel))) {
+    setAlternateFlightLevel('');
+  }
+}, [
+  isA330,
+  alternateFlightLevel,
+  a330AlternateLevelsKey
+]);
 // OPERDAT TRAINING — A330-202 FUEL PLANNING
 
 const a330PlanningInputs = {
@@ -1779,12 +1834,17 @@ readOnly
           border: '1px solid #43536b'
         }}
       >
-        {[100, 120, 140, 160, 180, 200,
-          230, 270, 310, 350, 390].map(fl => (
-          <option key={fl} value={fl}>
-            FL{fl}
-          </option>
-        ))}
+        <option value="">
+  {a330AvailableAlternateLevels.length > 0
+    ? 'Select alternate flight level'
+    : 'No levels available — check route and wind'}
+</option>
+
+{a330AvailableAlternateLevels.map(fl => (
+  <option key={fl} value={fl}>
+    FL{fl}
+  </option>
+))}
       </select>
     </div>
 
