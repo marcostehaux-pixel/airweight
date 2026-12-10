@@ -3,6 +3,14 @@ import React, { useState, useCallback } from 'react'
 import { calculateTakeoffFieldLimit } from './performance/takeoffPerformanceEngine.js'
 import { calculateClimbLimit } from './performance/climbLimitEngine.js'
 import ObstacleLimitPanel from './ObstacleLimitPanel.jsx'
+import A330ObstacleLimitPanel from './A330ObstacleLimitPanel.jsx'
+import {
+  calculateA330FieldLimit
+} from './performance/a330/a330FieldLimitEngine.js'
+
+import {
+  calculateA330SecondSegment
+} from './performance/a330/a330ClimbLimitEngine.js'
 /**
  * OPERDAT TRAINING
  * B737-800W — TAKEOFF PERFORMANCE
@@ -16,6 +24,7 @@ import ObstacleLimitPanel from './ObstacleLimitPanel.jsx'
  */
 
 export default function TakeoffPerformance() {
+  const [aircraftType, setAircraftType] = useState('B737-800W')
   const [registration, setRegistration] = useState('')
 const [departure, setDeparture] = useState('')
 const [obstacleWeight, setObstacleWeight] = useState(null)
@@ -114,7 +123,9 @@ const [savedResults, setSavedResults] = useState(() => {
       !Number.isFinite(Number(data[key]))
   )
 
-  const supportedFlaps = ['1', '5', '10', '15', '25']
+  const supportedFlaps = aircraftType === 'A330-202'
+  ? ['1+F', '2', '3']
+  : ['1', '5', '10', '15', '25']
 
   let fieldResult = null
   let climbResult = null
@@ -123,13 +134,16 @@ const [savedResults, setSavedResults] = useState(() => {
   let climbError = ''
 
   const commonInputs = {
-    flaps: Number(data.flaps),
-    oatC: Number(data.oat),
-    pressureAltitudeFt: Number(data.pressureAltitude),
-    packsOff: data.packs === 'OFF',
-    engineAntiIce: data.antiIce !== 'OFF',
-    wingAntiIce: data.antiIce === 'ENGINE + WING'
-  }
+  flaps: aircraftType === 'A330-202'
+    ? data.flaps
+    : Number(data.flaps),
+
+  oatC: Number(data.oat),
+  pressureAltitudeFt: Number(data.pressureAltitude),
+  packsOff: data.packs === 'OFF',
+  engineAntiIce: data.antiIce !== 'OFF',
+  wingAntiIce: data.antiIce === 'ENGINE + WING'
+}
 
   if (invalidField) {
     const message =
@@ -156,31 +170,47 @@ const [savedResults, setSavedResults] = useState(() => {
     fieldError = message
     climbError = message
   }
-
-  // FIELD LIMIT: runway-dependent calculation.
-if (!fieldError) {
+if (
+  aircraftType === 'A330-202' &&
+  data.packs === 'OFF' &&
+  data.antiIce !== 'OFF'
+) {
+  const message = 'Packs OFF with Anti-Ice ON is not supported.'
+  fieldError = message
+  climbError = message
+}
+// FIELD LIMIT
+if (!fieldError && !(aircraftType === 'A330-202' &&
+    data.packs === 'OFF' && data.antiIce !== 'OFF')) {
   try {
-    fieldResult = calculateTakeoffFieldLimit({
+    const inputs = {
       ...commonInputs,
       runwayCondition: data.runwayCondition,
       toraM: Number(data.runwayLength),
       slopePercent: Number(data.slope),
       windComponentKt: Number(data.wind)
-    })
+    }
+
+    fieldResult = aircraftType === 'A330-202'
+      ? calculateA330FieldLimit(inputs)
+      : calculateTakeoffFieldLimit(inputs)
+
   } catch (err) {
     fieldError = err.message
   }
 }
 
-  // CLIMB LIMIT: second-segment climb calculation.
-  // No TORA, wind or runway slope inputs.
-  if (!climbError) {
-    try {
-      climbResult = calculateClimbLimit(commonInputs)
-    } catch (err) {
-      climbError = err.message
-    }
+// SECOND SEGMENT CLIMB LIMIT
+if (!climbError) {
+  try {
+    climbResult = aircraftType === 'A330-202'
+      ? calculateA330SecondSegment(commonInputs)
+      : calculateClimbLimit(commonInputs)
+
+  } catch (err) {
+    climbError = err.message
   }
+}
 
   const panelStyle = {
     padding: '22px',
@@ -217,6 +247,7 @@ if (!fieldError) {
   }
 
 const savePerformance = () => {
+ 
   const aircraft = registration.trim().toUpperCase()
   const airport = departure.trim().toUpperCase()
 
@@ -243,8 +274,10 @@ const savePerformance = () => {
     fieldLimitKg: fieldResult.fieldLimitWeightKg,
     climbLimitKg: climbResult.climbLimitWeightKg,
     obstacleLimitKg: obstacleWeight,
+    aircraftType,
 obstacleInputs: { ...obstacleInputs }
   }
+  
 
   try {
     const updated = [record, ...savedResults]
@@ -279,8 +312,35 @@ const handleObstacleResultChange = useCallback(
       }}
     >
       <h2 style={{ marginTop: 0 }}>
-        TAKEOFF PERFORMANCE — B737-800W
-      </h2>
+  TAKEOFF PERFORMANCE — {aircraftType}
+</h2>
+
+<div style={{ marginTop: '20px', maxWidth: '320px' }}>
+  <label style={labelStyle}>
+    Aircraft Type
+  </label>
+
+  <select
+    value={aircraftType}
+    onChange={e => {
+      const selected = e.target.value
+
+      setAircraftType(selected)
+
+      setData(prev => ({
+        ...prev,
+        flaps: selected === 'A330-202' ? '2' : '5'
+      }))
+
+      setObstacleWeight(null)
+      setObstacleInputs(null)
+    }}
+    style={fieldStyle}
+  >
+    <option value="B737-800W">B737-800W</option>
+    <option value="A330-202">A330-202</option>
+  </select>
+</div>
 
       <p style={{ color: '#9eafc1' }}>
         Aircraft configuration, runway and atmospheric
@@ -341,10 +401,12 @@ const handleObstacleResultChange = useCallback(
         }}
       >
         {field(
-          'Takeoff Flaps',
-          'flaps',
-          ['1', '5', '10', '15', '25']
-        )}
+  'Takeoff Flaps',
+  'flaps',
+  aircraftType === 'A330-202'
+    ? ['1+F', '2', '3']
+    : ['1', '5', '10', '15', '25']
+)}
 
         {field(
           'Runway Condition',
@@ -417,12 +479,14 @@ const handleObstacleResultChange = useCallback(
 
           {fieldResult && (
             <div style={detailStyle}>
-              <div>
-                Corrected Field Length:
-                {' '}
-                {fieldResult.correctedFieldLengthM.toFixed(1)}
-                {' m'}
-              </div>
+              {Number.isFinite(fieldResult.correctedFieldLengthM) && (
+  <div>
+    Corrected Field Length:
+    {' '}
+    {fieldResult.correctedFieldLengthM.toFixed(1)}
+    {' m'}
+  </div>
+)}
 
               <div>
                 Reference Field Limit:
@@ -564,10 +628,17 @@ const handleObstacleResultChange = useCallback(
           the available limitations independently.
         </div>
       </div>
-     <ObstacleLimitPanel
-  onResultChange={handleObstacleResultChange}
-/>
-
+   {aircraftType === 'B737-800W' ? (
+  <ObstacleLimitPanel
+    key="b737-obstacle"
+    onResultChange={handleObstacleResultChange}
+  />
+) : (
+  <A330ObstacleLimitPanel
+    key="a330-obstacle"
+    onResultChange={handleObstacleResultChange}
+  />
+)}
 <div style={{ marginTop: '25px' }}>
   <button
     type="button"
@@ -623,7 +694,10 @@ const handleObstacleResultChange = useCallback(
           <div>
             OBSTACLE LIMIT: {formatKg(record.obstacleLimitKg)} kg
           </div>
-          
+          <div>
+  <strong>Aircraft Type:</strong>{' '}
+  {record.aircraftType || 'B737-800W'}
+</div>
 {record.obstacleInputs && (
   <div
     style={{
@@ -664,6 +738,10 @@ const handleObstacleResultChange = useCallback(
     <div>
       ANTI-ICE: {record.obstacleInputs.antiIce}
     </div>
+    <div>
+  <strong>Aircraft Type:</strong>{' '}
+  {record.aircraftType || 'B737-800W'}
+</div>
   </div>
 )}
 
