@@ -1045,6 +1045,133 @@ export default function Landing({ onSignIn, onOpenTraining }) {
 </section>
 
 
+{/* CINETIC PLUS — EUROPEAN REPRESENTATION */}
+
+<section
+  id="european-representative"
+  style={{
+    padding: '85px 6%',
+    background: 'linear-gradient(135deg, #071426, #102b4d)',
+    color: '#ffffff',
+    textAlign: 'center'
+  }}
+>
+  <div
+    style={{
+      maxWidth: 1000,
+      margin: '0 auto'
+    }}
+  >
+    <p
+      style={{
+        color: '#83b5ff',
+        fontSize: 12,
+        fontWeight: 700,
+        letterSpacing: 2.5,
+        marginBottom: 16
+      }}
+    >
+      {t(
+        'OFFICIAL EUROPEAN REPRESENTATION',
+        'REPRESENTACIÓN OFICIAL EN EUROPA'
+      )}
+    </p>
+
+    <h2
+      style={{
+        fontSize: 'clamp(28px, 3vw, 42px)',
+        marginBottom: 16
+      }}
+    >
+      {t(
+        'OPERDAT in Europe',
+        'OPERDAT en Europa'
+      )}
+    </h2>
+
+    <p
+      style={{
+        color: '#c5d5e8',
+        fontSize: 17,
+        lineHeight: 1.8,
+        maxWidth: 780,
+        margin: '0 auto 35px'
+      }}
+    >
+      {t(
+        'Exclusive commercial representation across the European Union, the United Kingdom and Switzerland.',
+        'Representación comercial exclusiva en la Unión Europea, el Reino Unido y Suiza.'
+      )}
+    </p>
+
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 35,
+        padding: '35px',
+        background: 'rgba(255,255,255,0.05)',
+        border: '1px solid rgba(255,255,255,0.12)',
+        borderRadius: 18
+      }}
+    >
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: 12,
+          padding: 18,
+          width: 230,
+          maxWidth: '100%'
+        }}
+      >
+        <img
+  src="/cinetic-plus-logo.png"
+  alt="Cinetic Plus"
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            objectFit: 'contain'
+          }}
+        />
+      </div>
+
+      <div
+        style={{
+          flex: '1 1 300px',
+          maxWidth: 550,
+          textAlign: 'left'
+        }}
+      >
+        <h3
+          style={{
+            fontSize: 26,
+            margin: '0 0 14px'
+          }}
+        >
+          CINETIC PLUS
+        </h3>
+
+        <p
+          style={{
+            color: '#d0deed',
+            fontSize: 16,
+            lineHeight: 1.8,
+            margin: 0
+          }}
+        >
+          {t(
+            'Cinetic Plus is the exclusive commercial representative of OPERDAT in the 27 member states of the European Union, the United Kingdom and Switzerland, supporting aviation schools, training centers and airlines interested in our flight operations training platform.',
+            'Cinetic Plus es el representante comercial exclusivo de OPERDAT en los 27 países miembros de la Unión Europea, el Reino Unido y Suiza, brindando atención comercial a escuelas de aviación, centros de instrucción y aerolíneas interesadas en nuestra plataforma de entrenamiento en operaciones de vuelo.'
+          )}
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
 
 <section id="contacto" style={{
   padding: '85px 6%',

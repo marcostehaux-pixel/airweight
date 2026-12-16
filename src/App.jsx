@@ -405,32 +405,7 @@ useEffect(() => {
     subscription.unsubscribe()
   }
 }, [])
-useEffect(() => {
-  if (!logged || !currentUser) return
 
-  async function loadFreighterFlights() {
-    try {
-      const flights =
-        await getFreighterFlights()
-
-      const adaptedFlights =
-        flights.map(
-          adaptSupabaseFlightToOperdat
-        )
-
-     setCargoFlightRecords(
-  adaptedFlights
-)
-    } catch (error) {
-      console.error(
-        'OPERDAT FLIGHTS TEST ERROR:',
-        error
-      )
-    }
-  }
-
-  loadFreighterFlights()
-}, [logged, currentUser])
 useEffect(() => {
   if (!logged || userRole !== 'super_admin') return
 
@@ -2073,6 +2048,17 @@ const [aftChildren, setAftChildren] = useState(0)
 const [aftInfants, setAftInfants] = useState(0)
 const [activeMenu, setActiveMenu] =
   useState(userRole === 'freighter' ? 'FreighterLoadsheet' : 'Dashboard')
+
+useEffect(() => {
+  if (
+    !logged ||
+    !currentUser ||
+    activeMenu !== 'Flight History'
+  ) return
+
+  refreshFlightHistory()
+}, [activeMenu, logged, currentUser])
+
  const passengerWeight =
 
 (fwdAdults + midAdults + aftAdults) * 80 +
@@ -2534,7 +2520,36 @@ const [cargoFlightNumber, setCargoFlightNumber] =
 useState('')
 const [cargoFlightRecords, setCargoFlightRecords] =
   useState([])
+const [selectedHistoryFlight, setSelectedHistoryFlight] = useState(null)
+const [historyRefreshing, setHistoryRefreshing] = useState(false)
 
+async function refreshFlightHistory() {
+  if (!logged || !currentUser) return
+
+  setHistoryRefreshing(true)
+
+  try {
+    const flights = await getFreighterFlights()
+
+    const adaptedFlights = flights.map(
+      adaptSupabaseFlightToOperdat
+    )
+
+    setCargoFlightRecords(adaptedFlights)
+
+    console.log(
+      'OPERDAT FLIGHT HISTORY REFRESHED:',
+      adaptedFlights.length
+    )
+  } catch (error) {
+    console.error(
+      'FLIGHT HISTORY REFRESH ERROR:',
+      error
+    )
+  } finally {
+    setHistoryRefreshing(false)
+  }
+}
 const [activeFreighterFlightId, setActiveFreighterFlightId] =
   useState(null)
   const [activePassengerFlightId, setActivePassengerFlightId] =
@@ -3604,28 +3619,7 @@ console.log(
 
   alert('Flight saved as OPEN')
 }
-console.log(
-  'FLIGHT HISTORY USER:',
-  userRole,
-  currentUser
-)
 
-console.log(
-  'FLIGHT HISTORY RECORDS:',
-  cargoFlightRecords.length
-)
-console.log(
-  'FLIGHT RECORDS DEBUG:',
-  {
-    userRole,
-    currentUserId: currentUser?.id,
-    historySearch,
-    historyStatus,
-    historyDate,
-    historyUser,
-    totalRecords: cargoFlightRecords.length
-  }
-)
 const flightRecords =
   cargoFlightRecords.filter(flight => {
 
@@ -15641,6 +15635,29 @@ await refreshCargoFleet()
         FLIGHT HISTORY
       </h1>
 
+<button
+  type="button"
+  onClick={() => refreshFlightHistory()}
+  disabled={historyRefreshing}
+  style={{
+    marginTop: '18px',
+    padding: '11px 18px',
+    borderRadius: '9px',
+    border: '1px solid rgba(79,140,255,0.40)',
+    background: 'rgba(79,140,255,0.12)',
+    color: '#4f8cff',
+    fontSize: '12px',
+    fontWeight: '700',
+    cursor: historyRefreshing ? 'wait' : 'pointer',
+    opacity: historyRefreshing ? 0.6 : 1
+  }}
+>
+  {historyRefreshing ? 'REFRESHING...' : 'REFRESH FLIGHTS'}
+</button>
+
+<div style={{ color: '#00ff88', marginTop: '12px' }}>
+  DEBUG: {filteredHistoryFlights.length} flights available
+</div>
       <p
         style={{
           color: '#8fa0b7',
@@ -15915,7 +15932,27 @@ maxWidth: '100%',
               >
                 {flight.flightNumber || '----'}
               </div>
-
+<div
+  style={{
+    display: 'inline-block',
+    marginBottom: '10px',
+    padding: '5px 10px',
+    borderRadius: '6px',
+    background:
+      flight.operationType === 'PASSENGER'
+        ? 'rgba(79,140,255,0.15)'
+        : 'rgba(255,180,70,0.15)',
+    color:
+      flight.operationType === 'PASSENGER'
+        ? '#4f8cff'
+        : '#ffb446',
+    fontSize: '11px',
+    fontWeight: '700',
+    letterSpacing: '1px'
+  }}
+>
+  {flight.operationType}
+</div>
               <div
                 style={{
                   color: '#8fa0b7',
@@ -15928,7 +15965,24 @@ maxWidth: '100%',
                 {' · '}
                 {flight.registration || '----'}
               </div>
+<div
+  style={{
+    color: '#8fa0b7',
+    fontSize: '12px',
+    marginTop: '10px'
+  }}
+>
+  Organization:{' '}
+  {platformOrganizations.find(
+    organization =>
+      String(organization.id) ===
+      String(flight.organizationId)
+  )?.name || `ID ${flight.organizationId ?? '----'}`}
 
+  {' · '}
+
+  User: {flight.createdByName || '----'}
+</div>
             </div>
 
             <div
@@ -15960,7 +16014,24 @@ maxWidth: '100%',
                     ).toLocaleString()
                   : '----'}
               </div>
-
+<button
+  type="button"
+  onClick={() => setSelectedHistoryFlight(flight)}
+  style={{
+    marginTop: '14px',
+    padding: '9px 14px',
+    borderRadius: '8px',
+    border: '1px solid rgba(79,140,255,0.40)',
+    background: 'rgba(79,140,255,0.12)',
+    color: '#4f8cff',
+    fontSize: '11px',
+    fontWeight: '700',
+    letterSpacing: '0.8px',
+    cursor: 'pointer'
+  }}
+>
+  VIEW DETAILS
+</button>
             </div>
 
           </div>
@@ -15968,7 +16039,120 @@ maxWidth: '100%',
         </div>
 
       ))}
+{/* FLIGHT HISTORY DETAILS — READ ONLY */}
 
+{selectedHistoryFlight && (
+  <div
+    style={{
+      marginTop: '28px',
+      padding: '28px',
+      borderRadius: '16px',
+      background: '#0b1c30',
+      border: '1px solid rgba(79,140,255,0.35)'
+    }}
+  >
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: '16px',
+        marginBottom: '24px'
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: '22px' }}>
+        FLIGHT DETAILS
+      </h2>
+
+      <button
+        type="button"
+        onClick={() => setSelectedHistoryFlight(null)}
+        style={{
+          padding: '9px 14px',
+          borderRadius: '8px',
+          background: 'transparent',
+          border: '1px solid #4f8cff',
+          color: '#4f8cff',
+          cursor: 'pointer'
+        }}
+      >
+        CLOSE
+      </button>
+    </div>
+
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns:
+          'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: '18px'
+      }}
+    >
+      {[
+        ['Flight', selectedHistoryFlight.flightNumber],
+        ['Origin', selectedHistoryFlight.from],
+        ['Destination', selectedHistoryFlight.to],
+        ['Registration', selectedHistoryFlight.registration],
+        ['Operation', selectedHistoryFlight.operationType],
+        ['Status', selectedHistoryFlight.status],
+        ['User', selectedHistoryFlight.createdByName],
+        ['ZFW (kg)', selectedHistoryFlight.zfw],
+        ['TOW (kg)', selectedHistoryFlight.tow],
+        ['LW (kg)', selectedHistoryFlight.lw],
+        ['Ramp Fuel (kg)', selectedHistoryFlight.rampFuel],
+        ['Taxi Fuel (kg)', selectedHistoryFlight.taxiFuel],
+        ['Trip Fuel (kg)', selectedHistoryFlight.tripFuel],
+        ['ZFW Index', selectedHistoryFlight.zfwIndex],
+        ['TOW Index', selectedHistoryFlight.towIndex],
+        ['LW Index', selectedHistoryFlight.lwIndex],
+        ['ZFW CG', selectedHistoryFlight.zfwCg],
+        ['TOW CG', selectedHistoryFlight.towCg],
+        ['LW CG', selectedHistoryFlight.lwCg]
+      ].map(([label, value]) => (
+        <div
+          key={label}
+          style={{
+            padding: '14px',
+            borderRadius: '9px',
+            background: 'rgba(255,255,255,0.035)',
+            border: '1px solid rgba(255,255,255,0.06)'
+          }}
+        >
+          <div
+            style={{
+              color: '#8fa0b7',
+              fontSize: '11px',
+              marginBottom: '8px'
+            }}
+          >
+            {label}
+          </div>
+
+          <div
+            style={{
+              color: '#ffffff',
+              fontSize: '15px',
+              fontWeight: '600',
+              overflowWrap: 'anywhere'
+            }}
+          >
+            {value ?? '----'}
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div
+      style={{
+        marginTop: '24px',
+        color: '#8fa0b7',
+        fontSize: '12px'
+      }}
+    >
+      OPERDAT · READ ONLY — Administrative flight record
+    </div>
+  </div>
+)}
   </div>
 
 )}
