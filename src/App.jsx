@@ -7450,6 +7450,7 @@ marginBottom:'25px'
 
 
 
+
 src={
   String(currentUser?.organizationId) === '5' &&
   (
@@ -7457,10 +7458,16 @@ src={
     aircraftSummary.type?.toUpperCase().includes('A332')
   )
     ? '/wamosair.jpg'
-    : aircraftSummary.type?.includes('CF')
-      ? b737cfPerfil
-      : b737Perfil
+    : (
+        aircraftSummary.type?.toUpperCase().includes('B787') ||
+        aircraftSummary.type?.toUpperCase().includes('787')
+      )
+      ? '/b787.jpg'
+      : aircraftSummary.type?.includes('CF')
+        ? b737cfPerfil
+        : b737Perfil
 }
+
 
 
 
