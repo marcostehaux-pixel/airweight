@@ -7448,11 +7448,22 @@ marginBottom:'25px'
 
 <img
 
+
+
 src={
-  aircraftSummary.type.includes('CF')
-    ? b737cfPerfil
-    : b737Perfil
+  String(currentUser?.organizationId) === '5' &&
+  (
+    aircraftSummary.type?.toUpperCase().includes('A330') ||
+    aircraftSummary.type?.toUpperCase().includes('A332')
+  )
+    ? '/wamosair.jpg'
+    : aircraftSummary.type?.includes('CF')
+      ? b737cfPerfil
+      : b737Perfil
 }
+
+
+
 
 style={{
 
@@ -17029,7 +17040,18 @@ if (value > maxFuel) {
     const aircraft = aircraftSummaryFleet.find(
       a => a.registration === fuelAircraftRegistration
     )
-
+console.log('AIRCRAFT DATA IMAGE DEBUG:', {
+  aircraftType: aircraftSummary?.type,
+  organizationId: currentUser?.organizationId,
+  organizations: platformOrganizations
+    .filter(org =>
+      String(org.id) === String(currentUser?.organizationId)
+    )
+    .map(org => ({
+      id: org.id,
+      name: org.name
+    }))
+});
     const maxFuel = aircraft
       ? aircraftFuelCapacityKg[aircraft.type]
       : null
