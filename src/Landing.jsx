@@ -1172,6 +1172,79 @@ export default function Landing({ onSignIn, onOpenTraining }) {
   </div>
 </section>
 
+{/* OPERDAT - YOUTUBE TUTORIALS */}
+<section id="tutoriales" style={{
+  padding: '85px 6%',
+  background: '#071629',
+  color: '#ffffff',
+  textAlign: 'center'
+}}>
+  <div style={{
+    maxWidth: 1050,
+    margin: '0 auto'
+  }}>
+
+    <p style={{
+      color: '#8db8f8',
+      fontWeight: 700,
+      letterSpacing: 2,
+      fontSize: 12
+    }}>
+      {t('VIDEO TUTORIALS', 'VIDEOS TUTORIALES')}
+    </p>
+
+    <h2 style={{
+      fontSize: 'clamp(28px, 3vw, 42px)',
+      marginBottom: 20
+    }}>
+      {t(
+        'Learn How to Use OPERDAT',
+        'Aprendé a utilizar OPERDAT'
+      )}
+    </h2>
+
+    <p style={{
+      color: '#c6d5e8',
+      fontSize: 17,
+      lineHeight: 1.8,
+      maxWidth: 750,
+      margin: '0 auto 35px'
+    }}>
+      {t(
+        'Explore our video tutorials and discover how to use the different tools available in OPERDAT for flight operations training.',
+        'Explorá nuestros videos explicativos y descubrí cómo utilizar las diferentes herramientas de OPERDAT para el entrenamiento en operaciones de vuelo.'
+      )}
+    </p>
+
+    <a
+      href="https://www.youtube.com/channel/UCeW0P7qzu0bVJLbgS4f4dsA"
+      target="_blank"
+      rel="noopener noreferrer"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        padding: '16px 30px',
+        background: '#e62117',
+        color: '#ffffff',
+        textDecoration: 'none',
+        borderRadius: 10,
+        fontSize: 16,
+        fontWeight: 700,
+        transition: 'transform 0.2s ease'
+      }}
+    >
+      <span style={{ fontSize: 22 }}>▶</span>
+      {t(
+        'Watch Tutorials on YouTube',
+        'Ver tutoriales en YouTube'
+      )}
+    </a>
+
+  </div>
+</section>
+
 
 <section id="contacto" style={{
   padding: '85px 6%',
