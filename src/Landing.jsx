@@ -57,7 +57,8 @@ export default function Landing({ onSignIn, onOpenTraining }) {
   [t('Platform', 'Plataforma'), '#plataforma'],
   ['Training', '#training'],
   [t('About us', 'Nosotros'), '#nosotros'],
-  [t('Contact', 'Contacto'), '#contacto']
+[t('Europe', 'Europa'), '#european-representative'],
+[t('Contact', 'Contacto'), '#contacto']
 ].map(([label, link]) => (
     <a
       key={link}
@@ -1053,7 +1054,9 @@ export default function Landing({ onSignIn, onOpenTraining }) {
     padding: '85px 6%',
     background: 'linear-gradient(135deg, #071426, #102b4d)',
     color: '#ffffff',
+    scrollMarginTop: 80,
     textAlign: 'center'
+    
   }}
 >
   <div
@@ -1167,6 +1170,27 @@ export default function Landing({ onSignIn, onOpenTraining }) {
             'Cinetic Plus es el representante comercial exclusivo de OPERDAT en los 27 países miembros de la Unión Europea, el Reino Unido y Suiza, brindando atención comercial a escuelas de aviación, centros de instrucción y aerolíneas interesadas en nuestra plataforma de entrenamiento en operaciones de vuelo.'
           )}
         </p>
+        <a
+  href="https://cineticplus.com/"
+  target="_blank"
+  rel="noopener noreferrer"
+  style={{
+    display: 'inline-block',
+    marginTop: 24,
+    padding: '13px 25px',
+    background: '#1769e8',
+    color: '#ffffff',
+    textDecoration: 'none',
+    borderRadius: 9,
+    fontSize: 15,
+    fontWeight: 700
+  }}
+>
+  {t(
+    'Visit Cinetic Plus Website →',
+    'Visitar la web de Cinetic Plus →'
+  )}
+</a>
       </div>
     </div>
   </div>
